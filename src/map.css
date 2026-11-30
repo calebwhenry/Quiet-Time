@@ -6,7 +6,7 @@
 @keyframes bmap-out { to { opacity: 0; transform: scale(.99); } }
 html.map-open body { overflow: hidden; }
 
-.bmap { position: absolute; inset: 0; overflow: hidden; container-type: size; container-name: bmap; background: #efe8d8; isolation: isolate; font-family: var(--sans); }
+.bmap { position: absolute; inset: 0; overflow: hidden; overscroll-behavior: none; touch-action: none; container-type: size; container-name: bmap; background: #efe8d8; isolation: isolate; font-family: var(--sans); }
 [data-theme="dark"] .bmap { background: #1b1f2a; }
 .bmap-canvas { position: absolute; inset: 0; }
 .bmap-canvas .maplibregl-canvas { outline: none; }
@@ -30,7 +30,7 @@ html.map-open body { overflow: hidden; }
 .bmap-search input { border: 0; background: transparent; box-shadow: none; padding: .7rem .4rem; min-height: 44px; }
 .bmap-search input:focus { box-shadow: none; }
 .bmap-search-icon { color: var(--muted); display: inline-flex; }
-.bmap-results { position: absolute; top: calc(100% + 6px); left: 0; right: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+.bmap-results { touch-action: pan-y; position: absolute; top: calc(100% + 6px); left: 0; right: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
   box-shadow: 0 16px 40px rgba(20,16,8,.16); padding: .3rem; max-height: 60vh; overflow: auto; }
 .bmap-results .res { display: flex; flex-direction: column; align-items: flex-start; width: 100%; border: 0; border-radius: 10px; background: transparent; padding: .5rem .7rem; min-height: 0; gap: .05rem; text-align: left; }
 .bmap-results .res.hi, .bmap-results .res:hover { background: var(--accent-soft); }
@@ -57,7 +57,7 @@ html.map-open body { overflow: hidden; }
 .bmap-expand::after { content: "▴"; font-size: .7em; margin-left: .2rem; transition: transform .3s var(--ease); display: inline-block; transform: rotate(180deg); }
 .bmap-timeline.open .bmap-expand::after { transform: none; }
 .bmap-era-body { display: block; max-height: 0; overflow: hidden; transition: max-height .4s var(--ease), margin .4s var(--ease); }
-.bmap-timeline.open .bmap-era-body { max-height: 320px; overflow: auto; margin: .35rem 0 .3rem; }
+.bmap-timeline.open .bmap-era-body { touch-action: pan-y; max-height: 320px; overflow: auto; margin: .35rem 0 .3rem; }
 .bmap-era-body p { margin: .3rem .25rem; color: var(--ink-2); font-size: .9rem; line-height: 1.5; }
 .bmap-era-body .sum { font: 1rem/1.55 var(--serif); color: var(--ink); }
 .bmap-era-body .k { font: 600 10.5px var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); margin-right: .45rem; }
@@ -90,7 +90,7 @@ html.map-open body { overflow: hidden; }
 .bmap-tick.cur .tl { color: var(--ink); font-weight: 650; }
 
 /* place card */
-.bmap-card { top: 76px; right: 72px; width: 340px; max-height: calc(100% - 76px - 210px); overflow: auto; padding: 1.1rem 1.2rem 1rem; overscroll-behavior: contain; }
+.bmap-card { touch-action: pan-y; top: 76px; right: 72px; width: 340px; max-height: calc(100% - 76px - 210px); overflow: auto; padding: 1.1rem 1.2rem 1rem; overscroll-behavior: contain; }
 .bmap-card .card-x { position: absolute; top: 8px; right: 8px; width: 34px; height: 34px; min-height: 0; padding: 0; font-size: 1.3rem; color: var(--muted); }
 .bmap-card .eyebrow { margin: 0 0 .25rem; font-size: 10.5px; }
 .bmap-card h2 { margin: 0 2rem .35rem 0; font: 400 2.1rem/1.05 var(--display); letter-spacing: -.01em; }
@@ -125,7 +125,7 @@ html.map-open body { overflow: hidden; }
 @keyframes pin { 0% { transform: scale(.35); opacity: .9; } 80%, 100% { transform: scale(1.4); opacity: 0; } }
 
 /* ---------- labels ---------- */
-.bmap-labels { position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; }
+.bmap-labels { position: absolute; inset: 0; z-index: 1; pointer-events: none; overflow: hidden; }
 .bmap .lbl { position: absolute; left: 0; top: 0; white-space: nowrap; will-change: transform; transition: opacity .35s ease; display: flex; flex-direction: column; line-height: 1.15; --halo: #f4efe3; }
 [data-theme="dark"] .bmap .lbl { --halo: #1b1f2a; }
 .bmap .lbl.on { opacity: 1; }

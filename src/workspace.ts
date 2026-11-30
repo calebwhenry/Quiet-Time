@@ -48,6 +48,7 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
   // When a place name is clicked on desktop or iPad, the map takes the notes panel's place.
   let dock: { select(id: string | null, fly?: boolean): void; setEra(id: any): void; destroy(): void } | null = null;
   let docking = false;
+  let pendingPlace: { place: string; era: any } | null = null;
   let sideTab: 0 | 2 = 0; // medium layout: which side panel shows next to transcription
 
   const progressEl = h("span", { class: "day-progress" });
@@ -127,6 +128,7 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
   }
 
   root.replaceChildren(header, tabs, grid);
+  root.classList.add("fill-root");
   applyLayout();
   const onResize = () => applyLayout();
   window.addEventListener("resize", onResize);
@@ -217,8 +219,8 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
   async function openMapInPanel(place: string, verse: number) {
     if (window.innerWidth < 700) return openMap(place, verse);
     const era = eraForVerse(verse);
+    if (docking) { pendingPlace = { place, era }; return; }
     if (dock) { dock.setEra(era); dock.select(place); return; }
-    if (docking) return;
     docking = true;
     const host = h("div", { class: "map-dock" });
     notesSec.classList.add("has-map");
@@ -231,6 +233,8 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
     try {
       dock = await openMapDocked(host, { place, verse, era }, closeDock);
     } finally { docking = false; }
+    // A place clicked while the map was still opening wins.
+    if (pendingPlace && dock) { const q = pendingPlace; pendingPlace = null; dock.setEra(q.era); dock.select(q.place); }
   }
   function closeDock() {
     if (!dock) return;

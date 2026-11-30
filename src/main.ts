@@ -24,6 +24,7 @@ async function route() {
   const params = new URLSearchParams(query ?? "");
   const parts = (path || "/").split("/").filter(Boolean);
   window.scrollTo(0, 0);
+  root.classList.remove("fill-root");
   try {
     if (parts[0] === "day" && plan) await renderWorkspace(root, plan, Number(parts[1]), params.get("v") ? Number(params.get("v")) : undefined);
     else if (parts[0] === "notes") await notesPage(root, params);

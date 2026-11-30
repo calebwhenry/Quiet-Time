@@ -311,3 +311,9 @@ pre { white-space: pre-wrap; }
 /* the map docked in the notes panel */
 .notes-sec.has-map { padding: 0; overflow: hidden; }
 .map-dock { position: absolute; inset: 0; }
+
+/* Workspace and map fill the window exactly; only the panels inside scroll. */
+#app.fill-root { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+#app.fill-root > .workspace, #app.fill-root > .map-page { flex: 1; min-height: 0; height: auto !important; }
+html:has(#app.fill-root), html:has(#app.fill-root) body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+.panel { overscroll-behavior: contain; }

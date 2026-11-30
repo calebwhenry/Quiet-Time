@@ -254,6 +254,11 @@ export async function createMap(host: HTMLElement, opts: MapOpen & { mode: "page
   slider.addEventListener("input", () => setEra(eras[Number(slider.value)].id));
 
   shell.append(search, controls, card, timeline, attribution);
+  shell.addEventListener("wheel", (e) => {
+    const t = e.target as HTMLElement;
+    const scroller = t.closest(".bmap-card, .bmap-results, .bmap-era-body") as HTMLElement | null;
+    if (!scroller || scroller.scrollHeight <= scroller.clientHeight) e.preventDefault();
+  }, { passive: false });
   if (closeBtn) shell.append(closeBtn);
 
   // ---------- map ----------
@@ -265,6 +270,7 @@ export async function createMap(host: HTMLElement, opts: MapOpen & { mode: "page
     minZoom: 2.6, maxZoom: 13, maxBounds: [[-25, -5], [90, 58]], renderWorldCopies: false, fadeDuration: 0,
   });
   map.touchZoomRotate.disableRotation();
+  map.getCanvasContainer().append(labelLayer);
   map.keyboard.disableRotation();
   map.on("styleimagemissing", (e) => { if (e.id === "arrow" && !map.hasImage("arrow")) map.addImage("arrow", arrowImage(), { sdf: true }); });
   // Terrain tiles are optional polish: if the service is unreachable, quietly drop the relief layer.
@@ -340,7 +346,7 @@ export async function createMap(host: HTMLElement, opts: MapOpen & { mode: "page
       if (!el) {
         el = h("div", { class: `lbl ${c.cls}` }, h("span", { class: "t" }, c.text), c.sub ? h("span", { class: "s" }, c.sub) : null);
         if (c.color) el.style.setProperty("--c", c.color);
-        if (c.place) { el.dataset.place = c.place; el.addEventListener("click", () => select(c.place!, false)); }
+        if (c.place) { el.dataset.place = c.place; el.addEventListener("click", (ev) => { ev.stopPropagation(); select(c.place!, false); }); }
         labelLayer.append(el);
         labelEls.set(c.key, el);
       }
@@ -464,6 +470,7 @@ export async function createMap(host: HTMLElement, opts: MapOpen & { mode: "page
     return { top: extra + 50, left: extra, right: extra + cardW, bottom: extra + Math.max(tl, cardH) };
   }
   let marker: maplibregl.Marker | null = null;
+  let pendingSel: string | null = null;
   let selSeq = 0;
   async function select(id: string | null, fly = true) {
     const seq = ++selSeq;
@@ -483,15 +490,28 @@ export async function createMap(host: HTMLElement, opts: MapOpen & { mode: "page
     const area = geom && (geom.type === "Polygon" || geom.type === "MultiPolygon");
     if (geom) (map.getSource("region") as maplibregl.GeoJSONSource | undefined)?.setData({ type: "Feature", properties: {}, geometry: geom });
     if (!fly) return;
+    map.stop();
+    let cam: maplibregl.CameraOptions | undefined;
     if (area || geom?.type.includes("LineString")) {
       const b = new maplibregl.LngLatBounds();
       const walk = (c: any) => (typeof c[0] === "number" ? b.extend(c as [number, number]) : c.forEach(walk));
       walk((geom as any).coordinates);
-      map.fitBounds(b, { padding: pad(60), maxZoom: 9.5, duration: 1000 });
-    } else {
-      const target = Math.max(map.getZoom(), Math.min(10.5, Math.max(p.z + 2.2, 7.2)));
-      map.flyTo({ center: [p.x, p.y], zoom: target, padding: pad(20), duration: 1000, essential: true });
+      // Only frame the whole area when it is a sensible size and contains the place itself.
+      const span = Math.max(b.getEast() - b.getWest(), b.getNorth() - b.getSouth());
+      if (span < 25) {
+        b.extend([p.x, p.y]);
+        cam = map.cameraForBounds(b, { padding: pad(40), maxZoom: 9.5 }) ?? undefined;
+      }
     }
+    const framed = !!cam;
+    if (!cam) {
+      const zoom = Math.max(map.getZoom(), Math.min(10.5, Math.max(p.z + 2.2, 7.2)));
+      cam = { center: [p.x, p.y], zoom };
+    }
+    // Far jumps fly; short hops glide. Either way the place ends up centred in the visible part of the map.
+    const far = !map.getBounds().contains([p.x, p.y]);
+    const opts2 = { ...cam, ...(framed ? {} : { padding: pad(20) }), duration: far ? 1100 : 650, essential: true };
+    if (far) map.flyTo(opts2); else map.easeTo(opts2);
   }
 
   function renderCard(p: Place) {
@@ -645,7 +665,8 @@ export async function createMap(host: HTMLElement, opts: MapOpen & { mode: "page
     buildCandidates();
     renderEraCard();
     schedule();
-    if (start) select(start.id, true);
+    if (pendingSel) select(pendingSel, true);
+    else if (start) select(start.id, true);
     syncHash();
     shell.classList.add("ready");
   });
@@ -668,7 +689,10 @@ export async function createMap(host: HTMLElement, opts: MapOpen & { mode: "page
     map.remove();
     shell.remove();
   }
-  return { el: shell, destroy, select: (id, fly = true) => select(id, fly), setEra };
+  return {
+    el: shell, destroy, setEra,
+    select: (id, fly = true) => { if (shell.classList.contains("ready")) select(id, fly); else pendingSel = id; },
+  };
 }
 
 // ---------------------------------------------------------------- entry points
@@ -696,6 +720,7 @@ export function mapOverlay(opts: MapOpen, onClose?: () => void) {
 export async function mapPage(root: HTMLElement, params: URLSearchParams, header: HTMLElement) {
   const holder = h("main", { class: "map-page" });
   root.replaceChildren(header, holder);
+  root.classList.add("fill-root");
   const era = params.get("era") as EraId | null;
   const m = await createMap(holder, { mode: "page", place: params.get("place") ?? undefined, era: era && (ERA_IDS as readonly string[]).includes(era) ? era : undefined });
   const leave = () => { if (!location.hash.startsWith("#/map")) { m.destroy(); window.removeEventListener("hashchange", leave); } };
