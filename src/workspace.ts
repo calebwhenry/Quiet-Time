@@ -224,9 +224,9 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
     const text = c.source.text.replace(/--/g, "\u2014");
     const isIl = ilOn && active === c;
     c.refEl.classList.toggle("il-active", isIl);
-    if (!ilOn) { t.replaceChildren(...linkedText(text, c.id)); return; }
     const { b, c: ch, v } = splitId(c.id);
     const data = ilData.get(`${b}/${ch}`) ?? null;
+    if (!ilOn && !data?.d.length) { t.replaceChildren(...linkedText(text, c.id)); return; }
     const iv = data?.v[String(c.id)];
     const toks = tokenize(text);
     const links = linksFor(iv, toks.length);
@@ -500,7 +500,9 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
   });
   cleanup.observe(root, { childList: true });
 
+  // Different-word shading is always on, so chapter data loads with the page.
   if (ilOn) setIl(true);
+  else loadIl().then(() => { for (const c of ctls) renderRef(c); }).catch(() => {});
 
   // Restore position: requested verse, else saved progress, else first unfinished verse.
   const target = ctls.find((c) => c.id === focusVerse) ?? ctls.find((c) => c.row.dataset.status !== "complete" && c.row.dataset.status !== "unverified") ?? ctls[0];

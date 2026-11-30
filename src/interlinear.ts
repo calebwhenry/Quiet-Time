@@ -256,6 +256,7 @@ export async function showDiffTip(el: HTMLElement, ch: ILChapter, verseId: numbe
   if (!g) return;
   const byKey = new Map<string, number[]>();
   for (const [v, , k] of g.o) { const l = byKey.get(k) ?? []; if (!l.includes(v % 1000)) l.push(v % 1000); byKey.set(k, l); }
+  loadFonts();
   const ents = await Promise.all([...byKey.keys()].map(async (k) => [k, await lexEntry(k)] as const));
   if (!el.matches(":hover") && document.activeElement !== el && !el.classList.contains("tip-pin")) return;
   hideDiffTip();
