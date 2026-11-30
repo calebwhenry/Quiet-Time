@@ -110,7 +110,7 @@ class Grid {
 // ---------------------------------------------------------------- the map
 export interface MapHandle { el: HTMLElement; destroy(): void; select(id: string | null, fly?: boolean): void; setEra(id: EraId): void }
 
-export async function createMap(host: HTMLElement, opts: MapOpen & { mode: "page" | "overlay"; onClose?: () => void }): Promise<MapHandle> {
+export async function createMap(host: HTMLElement, opts: MapOpen & { mode: "page" | "overlay" | "docked"; onClose?: () => void }): Promise<MapHandle> {
   const shell = h("div", { class: `bmap as-${opts.mode}` });
   const canvasHost = h("div", { class: "bmap-canvas" });
   const labelLayer = h("div", { class: "bmap-labels", "aria-hidden": "true" });
@@ -224,7 +224,7 @@ export async function createMap(host: HTMLElement, opts: MapOpen & { mode: "page
   const search = h("div", { class: "bmap-search card" },
     h("span", { class: "bmap-search-icon", html: `<svg viewBox="0 0 20 20" width="16" height="16"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M13 13l4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>` }),
     searchInput, results);
-  const closeBtn = opts.mode === "overlay" ? h("button", { class: "bmap-close card", "aria-label": "Close map", title: "Close (Esc)", onclick: () => close() },
+  const closeBtn = opts.mode !== "page" ? h("button", { class: "bmap-close card", "aria-label": "Close map", title: "Close (Esc)", onclick: () => close() },
     h("span", { html: `<svg viewBox="0 0 20 20" width="18" height="18"><path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>` })) : null;
   const zoomIn = h("button", { "aria-label": "Zoom in", title: "Zoom in", onclick: () => map.zoomIn() }, "+");
   const zoomOut = h("button", { "aria-label": "Zoom out", title: "Zoom out", onclick: () => map.zoomOut() }, "−");
@@ -615,10 +615,12 @@ export async function createMap(host: HTMLElement, opts: MapOpen & { mode: "page
   }
 
   const onKey = (e: KeyboardEvent) => {
+    // Docked beside the writing column, the map only listens while it has focus.
+    if (opts.mode === "docked" && !shell.contains(document.activeElement)) return;
     const typing = (e.target as HTMLElement)?.matches?.("input, textarea, [contenteditable]");
     if (e.key === "Escape") {
       if (selected) { select(null); e.preventDefault(); e.stopPropagation(); return; }
-      if (opts.mode === "overlay") { close(); e.preventDefault(); e.stopPropagation(); }
+      if (opts.mode !== "page") { close(); e.preventDefault(); e.stopPropagation(); }
       return;
     }
     if (typing) return;
@@ -643,7 +645,7 @@ export async function createMap(host: HTMLElement, opts: MapOpen & { mode: "page
     buildCandidates();
     renderEraCard();
     schedule();
-    if (start) select(start.id, false);
+    if (start) select(start.id, true);
     syncHash();
     shell.classList.add("ready");
   });
@@ -656,7 +658,10 @@ export async function createMap(host: HTMLElement, opts: MapOpen & { mode: "page
     destroy();
     opts.onClose?.();
   }
+  let destroyed = false;
   function destroy() {
+    if (destroyed) return;
+    destroyed = true;
     window.removeEventListener("keydown", onKey, true);
     themeObs.disconnect(); ro.disconnect();
     cancelAnimationFrame(frame);

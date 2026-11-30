@@ -6,7 +6,7 @@
 @keyframes bmap-out { to { opacity: 0; transform: scale(.99); } }
 html.map-open body { overflow: hidden; }
 
-.bmap { position: absolute; inset: 0; overflow: hidden; background: #efe8d8; isolation: isolate; font-family: var(--sans); }
+.bmap { position: absolute; inset: 0; overflow: hidden; container-type: size; container-name: bmap; background: #efe8d8; isolation: isolate; font-family: var(--sans); }
 [data-theme="dark"] .bmap { background: #1b1f2a; }
 .bmap-canvas { position: absolute; inset: 0; }
 .bmap-canvas .maplibregl-canvas { outline: none; }
@@ -43,7 +43,7 @@ html.map-open body { overflow: hidden; }
 .bmap-zoom { right: 16px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; padding: 4px; border-radius: 16px; }
 .bmap-zoom button { border: 0; background: transparent; width: 40px; height: 40px; min-height: 0; padding: 0; border-radius: 12px; font: 300 1.4rem/1 var(--sans); color: var(--ink-2); }
 .bmap-zoom button:hover { background: var(--accent-soft); color: var(--ink); }
-.bmap.as-overlay .bmap-zoom, .bmap.as-page .bmap-zoom { top: auto; transform: none; bottom: 196px; }
+.bmap-zoom { top: auto; transform: none; bottom: 196px; }
 
 /* timeline */
 .bmap-timeline { left: 50%; bottom: 16px; transform: translateX(-50%); width: min(880px, calc(100% - 32px)); padding: .75rem 1rem .65rem; }
@@ -165,10 +165,12 @@ html.map-open body { overflow: hidden; }
 [data-theme="dark"] .bmap .lp.w .t { color: #7fa6b8; }
 
 /* ---------- narrow screens: card becomes a bottom sheet ---------- */
-@media (max-width: 759px) {
+@container bmap (max-width: 759px) {
   .bmap-search { width: calc(100% - 32px - 58px); }
   .bmap.as-page .bmap-search { width: calc(100% - 32px); }
-  .bmap-card { top: auto; left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 52%; border-radius: 20px; z-index: 6; }
+  .bmap-search { top: 10px; left: 10px; }
+  .bmap-close { top: 10px; right: 10px; width: 44px; height: 44px; }
+  .bmap-card { top: auto; left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 44%; border-radius: 20px; z-index: 6; }
   .bmap-zoom { display: none; }
   .bmap-timeline { width: calc(100% - 16px); bottom: 8px; padding: .55rem .6rem .5rem; }
   .bmap-era-title .n { font-size: 1.2rem; }

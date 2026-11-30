@@ -131,6 +131,10 @@ export function linkedText(text: string, verseId: number): Node[] {
 
 // ---------- opening the map ----------
 export interface MapOpen { place?: string; era?: EraId; verse?: number }
+export async function openMapDocked(host: HTMLElement, opts: MapOpen, onClose: () => void) {
+  const { createMap } = await import("./mapView");
+  return createMap(host, { ...opts, mode: "docked", onClose });
+}
 export async function openMapOverlay(opts: MapOpen, onClose?: () => void) {
   const { mapOverlay } = await import("./mapView");
   mapOverlay(opts, onClose);

@@ -5,7 +5,7 @@ import { h, esc, syncBadge, themeToggle, fmtDate, addDays, armDeadKeyGuard, stri
 import { notesPanel } from "./notes";
 import { wordmark } from "./hero";
 import { ping } from "./activity";
-import { loadPlaces, linkedText, openMapOverlay, eraForVerse } from "./places";
+import { loadPlaces, linkedText, openMapOverlay, openMapDocked, eraForVerse } from "./places";
 
 interface VerseCtl {
   id: number;
@@ -45,6 +45,9 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
   const tabs = h("div", { class: "tabs", role: "tablist" });
   const tabNames = ["Scripture", "Transcribe", "Notes"];
   let mobileTab = 1;
+  // When a place name is clicked on desktop or iPad, the map takes the notes panel's place.
+  let dock: { select(id: string | null, fly?: boolean): void; setEra(id: any): void; destroy(): void } | null = null;
+  let docking = false;
   let sideTab: 0 | 2 = 0; // medium layout: which side panel shows next to transcription
 
   const progressEl = h("span", { class: "day-progress" });
@@ -69,10 +72,10 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
     const mode = w >= 1100 ? "wide" : w >= 700 ? "medium" : "narrow";
     grid.dataset.mode = mode;
     let visible: number[];
-    if (mode === "wide") visible = [0, 1, 2].filter((i) => !layout.hidden[i]);
+    if (mode === "wide") visible = [0, 1, 2].filter((i) => !layout.hidden[i] || (i === 2 && !!dock));
     else if (mode === "medium") visible = [sideTab, 1].sort();
     else visible = [mobileTab];
-    const key = mode + visible.join();
+    const key = mode + visible.join() + (dock ? "m" : "");
     if (key === layoutKey) return;
     layoutKey = key;
     const hadFocus = document.activeElement as HTMLElement | null;
@@ -188,7 +191,7 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
         refEl = h("span", { class: "ref-v", "data-id": String(id) }, h("sup", {}, String(v)), " ", h("span", { class: "vt" }, source.text.replace(/--/g, "\u2014")), " ");
         refEl.addEventListener("click", (e) => {
           const pl = (e.target as HTMLElement).closest<HTMLElement>(".place");
-          if (pl) { e.stopPropagation(); openMap(pl.dataset.place, id); return; }
+          if (pl) { e.stopPropagation(); openMapInPanel(pl.dataset.place!, id); return; }
           ta.focus();
         });
         refPara.append(refEl);
@@ -211,6 +214,38 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
   function openMap(place: string | undefined, verse: number) {
     openMapOverlay({ place, verse, era: eraForVerse(verse) }, () => active?.ta.focus({ preventScroll: true }));
   }
+  async function openMapInPanel(place: string, verse: number) {
+    if (window.innerWidth < 700) return openMap(place, verse);
+    const era = eraForVerse(verse);
+    if (dock) { dock.setEra(era); dock.select(place); return; }
+    if (docking) return;
+    docking = true;
+    const host = h("div", { class: "map-dock" });
+    notesSec.classList.add("has-map");
+    notesSec.setAttribute("aria-label", "Map");
+    notesSec.replaceChildren(host);
+    tabNames[2] = "Map";
+    if (grid.dataset.mode === "medium") sideTab = 2;
+    dock = { select() {}, setEra() {}, destroy() {} };
+    applyLayout();
+    try {
+      dock = await openMapDocked(host, { place, verse, era }, closeDock);
+    } finally { docking = false; }
+  }
+  function closeDock() {
+    if (!dock) return;
+    const d = dock;
+    dock = null;
+    d.destroy();
+    notesSec.classList.remove("has-map");
+    notesSec.setAttribute("aria-label", "Notes");
+    notesSec.replaceChildren(notes.el);
+    tabNames[2] = "Notes";
+    layoutKey = "";
+    applyLayout();
+    active?.ta.focus({ preventScroll: true });
+  }
+  window.addEventListener("hashchange", () => { if (dock) { dock.destroy(); dock = null; } }, { once: true });
 
   // Re-measure verse fields whenever the column width changes (resizing, rotation, layout switch).
   let lastW = 0;
