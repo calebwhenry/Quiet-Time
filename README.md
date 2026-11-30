@@ -62,6 +62,23 @@ Imported on 2026-11-25; see `supabase/seed/README.md` for provenance and checksu
 
 Anything you typed before the import is kept and re-checked automatically the next time each day is opened.
 
+## Bible map
+
+`#/map` (and the **Map** button in the workspace) opens an era-aware atlas. Every place name in the Scripture panel is an invisible link: click it to open the map at that place, in the era of the passage you are reading.
+
+- Eleven eras on the timeline, from the Patriarchs to the Early Church, each with approximate territories, a short summary and key journeys (Abraham, the Exodus, Paul's journeys and more). Territories are hand-drawn in `tools/map_eras.py` and are deliberately approximate.
+- Places come from [OpenBible.info's Bible Geocoding Data](https://www.openbible.info/geo/) (CC BY 4.0), with the verses each place appears in. Coastlines, lakes and rivers are Natural Earth (public domain). Shaded relief loads from the Mapzen/AWS Terrain Tiles service when online.
+- The map data in `public/map/` is open data and contains no Bible text. Verse text in the place card is fetched from your private Supabase data after login.
+
+Rebuild the map data after editing eras (needs Python with `shapely`):
+
+```
+git clone --depth 1 https://github.com/openbibleinfo/Bible-Geocoding-Data mapsrc/Bible-Geocoding-Data
+for f in ne_10m_land ne_10m_lakes ne_10m_rivers_lake_centerlines; do
+  curl -sLo mapsrc/$f.geojson https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/$f.geojson; done
+python3 tools/build_map.py mapsrc
+```
+
 ## Backups
 Backup page → **Full backup (JSON)** and **Readable copy (Markdown)**. Restore adds missing items and never overwrites.
 The Supabase free tier pauses projects after ~1 week of inactivity and has no downloadable backups, so export regularly.

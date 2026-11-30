@@ -8,7 +8,7 @@ import { sb, configured } from "./supabase";
 import { initStore, loadPlan, pullDocs, type Plan } from "./store";
 import { renderWorkspace } from "./workspace";
 import { notesPage, sermonsPage, planPage, settingsPage } from "./pages";
-import { dashboard, loginPage } from "./home";
+import { dashboard, loginPage, topbar } from "./home";
 import { h } from "./ui";
 import { startActivity } from "./activity";
 
@@ -30,6 +30,7 @@ async function route() {
     else if (parts[0] === "sermons") await sermonsPage(root);
     else if (parts[0] === "plan") planPage(root, plan);
     else if (parts[0] === "settings") settingsPage(root);
+    else if (parts[0] === "map") { const { mapPage } = await import("./mapView"); await mapPage(root, params, topbar()); }
     else await dashboard(root, plan);
   } catch (e: any) {
     root.replaceChildren(h("main", { class: "page" }, h("h1", {}, "Something went wrong"), h("pre", {}, String(e?.message ?? e)), h("a", { href: "#/" }, "Home")));

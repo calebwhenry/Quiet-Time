@@ -5,6 +5,7 @@ import { h, esc, syncBadge, themeToggle, fmtDate, addDays, armDeadKeyGuard, stri
 import { notesPanel } from "./notes";
 import { wordmark } from "./hero";
 import { ping } from "./activity";
+import { loadPlaces, linkedText, openMapOverlay, eraForVerse } from "./places";
 
 interface VerseCtl {
   id: number;
@@ -57,6 +58,7 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
       day > 1 ? h("a", { href: `#/day/${day - 1}`, class: "ghost", title: "Previous day" }, "‹") : null,
       day < plan.days.length ? h("a", { href: `#/day/${day + 1}`, class: "ghost", title: "Next day" }, "›") : null),
     h("div", { class: "row" },
+      h("button", { class: "ghost small toggle map-btn", title: "Open the Bible map", onclick: () => openMap(undefined, active?.id ?? passages[0].start_id) }, "Map"),
       ...[0, 1, 2].map((i) => h("button", { class: "ghost small toggle", "aria-pressed": String(!layout.hidden[i]), title: `Show/hide ${tabNames[i]} panel`,
         onclick: (e: Event) => { layout.hidden[i] = !layout.hidden[i]; if (layout.hidden.every(Boolean)) layout.hidden[1] = false; (e.currentTarget as HTMLElement).setAttribute("aria-pressed", String(!layout.hidden[i])); saveLayout(); applyLayout(); } }, tabNames[i])),
       syncBadge(), themeToggle()));
@@ -183,8 +185,12 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
       txPanel.append(row);
       let refEl: HTMLElement | undefined;
       if (source && refPara) {
-        refEl = h("span", { class: "ref-v", "data-id": String(id) }, h("sup", {}, String(v)), " ", source.text.replace(/--/g, "\u2014"), " ");
-        refEl.addEventListener("click", () => { ta.focus(); });
+        refEl = h("span", { class: "ref-v", "data-id": String(id) }, h("sup", {}, String(v)), " ", h("span", { class: "vt" }, source.text.replace(/--/g, "\u2014")), " ");
+        refEl.addEventListener("click", (e) => {
+          const pl = (e.target as HTMLElement).closest<HTMLElement>(".place");
+          if (pl) { e.stopPropagation(); openMap(pl.dataset.place, id); return; }
+          ta.focus();
+        });
         refPara.append(refEl);
       }
       const ctl: VerseCtl = { id, source, rec, ta, backdrop, hint, row, refEl, composing: false, firstError: -1 };
@@ -194,6 +200,17 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
   });
   txPanel.append(h("div", { class: "end-of-day" }, h("p", { class: "muted" }, "End of today’s passages."),
     day < plan.days.length ? h("a", { href: `#/day/${day + 1}`, class: "ghost" }, `Day ${day + 1} ›`) : null));
+
+  // Place names in the Scripture panel become quiet links to the map (no colour, no underline).
+  loadPlaces().then(() => {
+    for (const c of ctls) {
+      const t = c.refEl?.querySelector(".vt");
+      if (t && c.source) t.replaceChildren(...linkedText(c.source.text.replace(/--/g, "\u2014"), c.id));
+    }
+  }).catch(() => {});
+  function openMap(place: string | undefined, verse: number) {
+    openMapOverlay({ place, verse, era: eraForVerse(verse) }, () => active?.ta.focus({ preventScroll: true }));
+  }
 
   // Re-measure verse fields whenever the column width changes (resizing, rotation, layout switch).
   let lastW = 0;

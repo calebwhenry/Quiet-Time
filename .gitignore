@@ -10,3 +10,4 @@ dist/
 quiet-time-backup-*.json
 import/*.csv
 __pycache__/
+/mapsrc/

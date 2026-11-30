@@ -13,15 +13,19 @@ const EMAIL_KEY = "qt-email";
 
 function navLinks() {
   const cur = location.hash.split("?")[0];
-  return [["#/notes", "Notes"], ["#/sermons", "Sermons"], ["#/plan", "Plan"], ["#/settings", "Settings"]].map(([href, label]) =>
+  return [["#/map", "Map"], ["#/notes", "Notes"], ["#/sermons", "Sermons"], ["#/plan", "Plan"], ["#/settings", "Settings"]].map(([href, label]) =>
     h("a", { href, "aria-current": cur === href ? "page" : null }, label));
+}
+
+export function topbar() {
+  return h("header", { class: "topbar" }, wordmark(),
+    h("nav", { class: "links" }, ...navLinks()),
+    h("div", { class: "row" }, syncBadge(), themeToggle()));
 }
 
 export function shell(root: HTMLElement, title: string, ...content: (Node | null)[]) {
   root.replaceChildren(
-    h("header", { class: "topbar" }, wordmark(),
-      h("nav", { class: "links" }, ...navLinks()),
-      h("div", { class: "row" }, syncBadge(), themeToggle())),
+    topbar(),
     h("main", { class: "page rise" }, title ? h("h1", { class: "page-title" }, title) : null, ...content));
 }
 
