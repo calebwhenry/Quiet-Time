@@ -90,6 +90,8 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
     layoutKey = key;
     const hadFocus = document.activeElement as HTMLElement | null;
     panels.forEach((p, i) => (p.hidden = !visible.includes(i)));
+    // Re-parenting panels resets their scroll position; remember it and put it back afterwards.
+    const scrollers = [...grid.querySelectorAll<HTMLElement>(".panel, .ref-scroll")].map((el) => [el, el.scrollTop] as const);
     const resizers = grid.querySelectorAll<HTMLElement>(".resizer");
     resizers.forEach((r) => r.remove());
     grid.replaceChildren();
@@ -111,6 +113,7 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
         applyLayout();
       } }, tabNames[i])));
     if (hadFocus && grid.contains(hadFocus)) hadFocus.focus({ preventScroll: true });
+    for (const [el, top] of scrollers) if (top && el.isConnected) el.scrollTop = top;
   }
   function attachResizer(r: HTMLElement, a: number, b: number) {
     r.addEventListener("pointerdown", (e) => {
