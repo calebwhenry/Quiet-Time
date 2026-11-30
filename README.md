@@ -62,6 +62,22 @@ Imported on 2026-11-25; see `supabase/seed/README.md` for provenance and checksu
 
 Anything you typed before the import is kept and re-checked automatically the next time each day is opened.
 
+## Hebrew & Greek
+
+The **Hebrew/Greek** button in the workspace (⌥O) opens the original language for the verse you are typing: under each line of English is the Hebrew or Greek behind it, with a transliteration. Hover an English word to light up the original word(s) it translates, or the reverse. Click any Hebrew/Greek word for a word study: pronunciation, part of speech and parsing, a lexicon definition, how the NIV renders it, its Septuagint/Hebrew counterparts, and every verse where it appears (linked to the day in your plan). While it is on, an English word that appears more than once in a chapter but stands for genuinely different original words (e.g. *love* in John 21: ἀγαπάω and φιλέω) is softly shaded; hover it to compare.
+
+- Original text and morphology: [MACULA Hebrew](https://github.com/Clear-Bible/macula-hebrew) (Westminster Leningrad Codex) and [MACULA Greek](https://github.com/Clear-Bible/macula-greek) (SBLGNT), Clear Bible / Biblica, CC BY 4.0.
+- Definitions: STEPBible.org brief lexicons TBESH (BDB-based) and TBESG (Abbott-Smith), Tyndale House Cambridge, CC BY 4.0.
+- **NIV word links are computed, not published.** No free NIV 1984 alignment exists, so `tools/align_interlinear.py` aligns the NIV with the eflomal aligner, guided by Clear Bible's hand-made alignments of the Berean Standard Bible (CC BY 4.0). Only links that both alignment directions agree on are kept; measured against held-out hand-made alignments they are about 86% precise. Unlinked words simply don't highlight. Different-word shading additionally requires that the English word is a usual NIV rendering of each original word and that the words come from different roots.
+- `public/il/` holds original-language words, transliterations, lexicon entries and NIV word *positions*; it contains no NIV verse text. A verse whose stored text has a different word count from the build is shown without links rather than with wrong ones.
+
+Rebuild (≈5 minutes; needs `pip install eflomal snowballstemmer`). Put these in a folder outside the repo: `macula-hebrew.tsv` (macula-hebrew `WLC/tsv`), `mg.tsv` (macula-greek `SBLGNT/tsv/macula-greek-SBLGNT.tsv`), `clear/` (the `data` folder of Clear-Bible/Alignments: `sources`, `eng/targets/BSB`, `eng/alignments/BSB`), and `step/` (STEPBible-Data `Lexicons/TBES[GH]*.txt`). Then:
+
+```
+python3 tools/align_interlinear.py SRC /path/to/niv1984.xml /tmp/align.pkl --eval
+python3 tools/build_interlinear.py SRC /tmp/align.pkl public/il
+```
+
 ## Bible map
 
 `#/map` (and the **Map** button in the workspace) opens an era-aware atlas. Every place name in the Scripture panel is an invisible link: click it to open the map at that place, in the era of the passage you are reading.

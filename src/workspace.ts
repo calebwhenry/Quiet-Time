@@ -6,6 +6,7 @@ import { notesPanel } from "./notes";
 import { wordmark } from "./hero";
 import { ping } from "./activity";
 import { loadPlaces, linkedText, openMapOverlay, openMapDocked, eraForVerse } from "./places";
+import { loadChapter, tokenize, linksFor, diffMarks, wordNodes, layoutInterlinear, openWordCard, showDiffTip, hideDiffTip, loadFonts, type ILChapter } from "./interlinear";
 
 interface VerseCtl {
   id: number;
@@ -50,6 +51,13 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
   let docking = false;
   let pendingPlace: { place: string; era: any } | null = null;
   let sideTab: 0 | 2 = 0; // medium layout: which side panel shows next to transcription
+  // Hebrew/Greek: the active verse shows the original beneath each line; repeated English words with different
+  // original words are softly marked across the chapter.
+  let ilOn = localStorage.getItem("qt-il") === "1";
+  const ilData = new Map<string, ILChapter | null>();
+  const ilBtn = h("button", { class: "ghost small toggle il-btn", "aria-pressed": String(ilOn), title: "Show the Hebrew/Greek behind the current verse (⌥O)", onclick: () => setIl(!ilOn) },
+    h("span", { class: "lbl-l" }, "Hebrew/Greek"), h("span", { class: "lbl-s", "aria-hidden": "true" }, "Heb/Gk"));
+  ilBtn.setAttribute("aria-label", "Hebrew/Greek");
 
   const progressEl = h("span", { class: "day-progress" });
   const header = h("header", { class: "topbar ws-top" },
@@ -62,6 +70,7 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
       day > 1 ? h("a", { href: `#/day/${day - 1}`, class: "ghost", title: "Previous day" }, "‹") : null,
       day < plan.days.length ? h("a", { href: `#/day/${day + 1}`, class: "ghost", title: "Next day" }, "›") : null),
     h("div", { class: "row" },
+      ilBtn,
       h("button", { class: "ghost small toggle map-btn", title: "Open the Bible map", onclick: () => openMap(undefined, active?.id ?? passages[0].start_id) }, "Map"),
       ...[0, 1, 2].map((i) => h("button", { class: "ghost small toggle", "aria-pressed": String(!layout.hidden[i]), title: `Show/hide ${tabNames[i]} panel`,
         onclick: (e: Event) => { layout.hidden[i] = !layout.hidden[i]; if (layout.hidden.every(Boolean)) layout.hidden[1] = false; (e.currentTarget as HTMLElement).setAttribute("aria-pressed", String(!layout.hidden[i])); saveLayout(); applyLayout(); } }, tabNames[i])),
@@ -207,12 +216,67 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
     day < plan.days.length ? h("a", { href: `#/day/${day + 1}`, class: "ghost" }, `Day ${day + 1} ›`) : null));
 
   // Place names in the Scripture panel become quiet links to the map (no colour, no underline).
-  loadPlaces().then(() => {
-    for (const c of ctls) {
-      const t = c.refEl?.querySelector(".vt");
-      if (t && c.source) t.replaceChildren(...linkedText(c.source.text.replace(/--/g, "\u2014"), c.id));
-    }
-  }).catch(() => {});
+  loadPlaces().then(() => { for (const c of ctls) renderRef(c); }).catch(() => {});
+
+  function renderRef(c: VerseCtl) {
+    const t = c.refEl?.querySelector<HTMLElement>(".vt");
+    if (!t || !c.source || !c.refEl) return;
+    const text = c.source.text.replace(/--/g, "\u2014");
+    const isIl = ilOn && active === c;
+    c.refEl.classList.toggle("il-active", isIl);
+    if (!ilOn) { t.replaceChildren(...linkedText(text, c.id)); return; }
+    const { b, c: ch, v } = splitId(c.id);
+    const data = ilData.get(`${b}/${ch}`) ?? null;
+    const iv = data?.v[String(c.id)];
+    const toks = tokenize(text);
+    const links = linksFor(iv, toks.length);
+    const marks = links ? diffMarks(data, c.id) : new Map();
+    if (!isIl) { t.replaceChildren(...wordNodes(text, c.id, toks, marks, false)); return; }
+    t.replaceChildren(h("span", { class: "il-num" }, String(v)), ...wordNodes(text, c.id, toks, marks, true, links));
+    layoutInterlinear(t, iv, data?.lang ?? (b <= 39 ? "he" : "el"), links, c.id, {
+      onWord: (verseId, mi) => {
+        const m = iv?.m[mi];
+        if (!m) return;
+        const es = links?.m2e.get(mi) ?? [];
+        const english = [...new Set(es)].sort((x, y) => x - y).map((i) => toks[i]?.w).filter(Boolean).join(" ");
+        openWordCard({ key: m[2], plan, here: { verseId, morph: m, english }, onClose: () => active?.ta.focus({ preventScroll: true }) });
+      },
+    });
+  }
+  async function loadIl() {
+    const keys = new Set(ctls.map((c) => { const { b, c: ch } = splitId(c.id); return `${b}/${ch}`; }));
+    await Promise.all([...keys].filter((k) => !ilData.has(k)).map(async (k) => {
+      const [b, ch] = k.split("/").map(Number);
+      ilData.set(k, await loadChapter(b, ch));
+    }));
+  }
+  async function setIl(on: boolean) {
+    ilOn = on;
+    localStorage.setItem("qt-il", on ? "1" : "0");
+    ilBtn.setAttribute("aria-pressed", String(on));
+    hideDiffTip();
+    if (on) { loadFonts(); await loadIl(); }
+    if (ilOn !== on) return;
+    for (const c of ctls) renderRef(c);
+    lastManual = 0; scrollRefToActive(true);
+  }
+  let ilW = 0, ilRaf = 0;
+  new ResizeObserver(() => {
+    if (!ilOn || refScroll.clientWidth === ilW) return;
+    ilW = refScroll.clientWidth;
+    cancelAnimationFrame(ilRaf);
+    ilRaf = requestAnimationFrame(() => { if (active) renderRef(active); });
+  }).observe(refScroll);
+  refScroll.addEventListener("pointerover", (e) => {
+    const dw = (e.target as HTMLElement).closest<HTMLElement>(".w.dw");
+    if (!dw) return;
+    const id = Number(dw.closest<HTMLElement>(".ref-v")?.dataset.id);
+    const { b, c: ch } = splitId(id);
+    const data = ilData.get(`${b}/${ch}`);
+    if (data) showDiffTip(dw, data, id);
+  });
+  refScroll.addEventListener("pointerout", (e) => { if ((e.target as HTMLElement).closest(".w.dw")) hideDiffTip(); });
+  refScroll.addEventListener("scroll", hideDiffTip, { passive: true });
   function openMap(place: string | undefined, verse: number) {
     openMapOverlay({ place, verse, era: eraForVerse(verse) }, () => active?.ta.focus({ preventScroll: true }));
   }
@@ -365,11 +429,13 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
 
   function setActive(c: VerseCtl) {
     if (active === c) return;
-    active?.row.classList.remove("active");
-    active?.refEl?.classList.remove("active");
+    const prev = active;
+    prev?.row.classList.remove("active");
+    prev?.refEl?.classList.remove("active");
     active = c;
     c.row.classList.add("active");
     c.refEl?.classList.add("active");
+    if (ilOn) { if (prev) renderRef(prev); renderRef(c); }
     notes.setVerse(c.id);
     scrollRefToActive(false);
     requestAnimationFrame(() => scrollTxToCaret(c));
@@ -414,7 +480,8 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
 
   const keyHandler = (e: KeyboardEvent) => {
     if (!root.isConnected) return;
-    if (e.altKey && ["KeyN", "KeyE", "KeyT"].includes(e.code)) armDeadKeyGuard();
+    if (e.altKey && ["KeyN", "KeyE", "KeyT", "KeyO"].includes(e.code)) armDeadKeyGuard();
+    if (e.altKey && e.code === "KeyO") { e.preventDefault(); setIl(!ilOn); return; }
     if (e.altKey && e.code === "KeyN") { e.preventDefault(); if (grid.dataset.mode !== "wide") { sideTab = 2; mobileTab = 2; applyLayout(); } notes.newNote(); }
     else if (e.altKey && e.code === "KeyE") {
       e.preventDefault();
@@ -432,6 +499,8 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
     if (!root.contains(grid)) { window.removeEventListener("resize", onResize); document.removeEventListener("keydown", keyHandler); cleanup.disconnect(); }
   });
   cleanup.observe(root, { childList: true });
+
+  if (ilOn) setIl(true);
 
   // Restore position: requested verse, else saved progress, else first unfinished verse.
   const target = ctls.find((c) => c.id === focusVerse) ?? ctls.find((c) => c.row.dataset.status !== "complete" && c.row.dataset.status !== "unverified") ?? ctls[0];

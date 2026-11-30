@@ -301,6 +301,23 @@ export async function getVerses(s: number, e: number, expected: number): Promise
   return new Map(cached.map((v) => [v.id, v]));
 }
 
+/** Scattered verses (e.g. every place a Hebrew word appears). Cached ones first, the rest from the cloud. */
+export async function getVersesByIds(ids: number[]): Promise<Map<number, Verse>> {
+  const out = new Map<number, Verse>();
+  const missing: number[] = [];
+  for (const id of ids) {
+    const v = await idb.get<Verse>("verses", id);
+    if (v) out.set(id, v); else missing.push(id);
+  }
+  if (missing.length && navigator.onLine) {
+    try {
+      const { data, error } = await sb.from("bible_verses").select("id,text,formatting").in("id", missing);
+      if (!error && data) { await idb.putMany("verses", data); for (const v of data as Verse[]) out.set(v.id, v); }
+    } catch { /* offline */ }
+  }
+  return out;
+}
+
 export async function loadPlan(refresh = false): Promise<Plan | null> {
   const cached = await idb.get<Plan>("kv", "plan");
   if (cached && !refresh) { loadPlan(true).catch(() => {}); return cached; }
