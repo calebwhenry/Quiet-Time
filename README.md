@@ -84,6 +84,7 @@ python3 tools/build_interlinear.py SRC /tmp/align.pkl public/il
 
 - Eleven eras on the timeline, from the Patriarchs to the Early Church, each with approximate territories, a short summary and key journeys (Abraham, the Exodus, Paul's journeys and more). Territories are hand-drawn in `tools/map_eras.py` and are deliberately approximate.
 - Places come from [OpenBible.info's Bible Geocoding Data](https://www.openbible.info/geo/) (CC BY 4.0), with the verses each place appears in. Coastlines, lakes and rivers are Natural Earth (public domain). Shaded relief loads from the Mapzen/AWS Terrain Tiles service when online.
+- **Measure** (ruler button, or `M`): click towns or any point to trace a route, or drag from one town to another. Each leg and the total show distance (mi/km) and travel time for the era's ways of travelling (on foot, with flocks, camel caravan, large company, army, mounted courier, Roman roads, by sea). Times use typical miles-per-day figures and a winding-road factor on straight-line distance; points can be dragged or clicked away, `Backspace` removes the last one.
 - The map data in `public/map/` is open data and contains no Bible text. Verse text in the place card is fetched from your private Supabase data after login.
 
 Rebuild the map data after editing eras (needs Python with `shapely`):

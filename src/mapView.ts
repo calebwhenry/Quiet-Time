@@ -1,4 +1,5 @@
 // The Bible map: an era-aware atlas built on MapLibre GL. Loaded on demand (its own chunk).
+import { miles, arc, fmtMiles, fmtKm, travelText, type WPIn } from "./measure";
 import maplibregl from "maplibre-gl";
 import type * as GeoJSON from "geojson";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -107,6 +108,50 @@ class Grid {
   add(b: number[]) { for (const k of this.keys(b)) { const c = this.cells.get(k); if (c) c.push(b); else this.cells.set(k, [b]); } }
 }
 
+// ---------------------------------------------------------------- measuring
+interface WP extends WPIn { m: maplibregl.Marker }
+const RULER = `<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M3.2 13.6 13.6 3.2l3.2 3.2L6.4 16.8z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M6 10.8l1.4 1.4M8.1 8.7l2.1 2.1M10.2 6.6l1.4 1.4M12.3 4.5l2.1 2.1" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>`;
+const I = (d: string) => `<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const ICON = {
+  walk: I("M11 3.5a1.3 1.3 0 1 1 0 .1M9.5 7l-2 3.2 2.2 1.3L9 17M9.5 7l2.4.6 1.6 2.6M11.9 7.6 11 11.5l2.4 2.2.6 3.3"),
+  flock: I("M4 12c0-2.5 2-4 4.5-4S13 9.5 13 12M3.5 12h10.5c.8 0 1.5-.6 1.5-1.4 0-.6.5-1.1 1-1.1M6 12v3.5M11 12v3.5M15.5 9.5l1.5-1.3"),
+  camel: I("M3 15.5V10c0-1.2.8-2 2-2 1.4 0 1.5-3 3-3s1.5 3 2.5 3 1-2 2.5-2 1.5 3 2.5 4.5l1.5-1M5 15.5V12m8 3.5V12m3 3.5v-4.5"),
+  company: I("M5 7a1.5 1.5 0 1 1 0 .1M10 6a1.5 1.5 0 1 1 0 .1M15 7a1.5 1.5 0 1 1 0 .1M2.5 16v-3.5C2.5 11 3.6 10 5 10s2.5 1 2.5 2.5M7.5 16v-4.5C7.5 10 8.6 9 10 9s2.5 1 2.5 2.5V16M12.5 12.5c0-1.5 1.1-2.5 2.5-2.5s2.5 1 2.5 2.5V16"),
+  army: I("M4 16 15 5m0 0h-3.5M15 5v3.5M6 5l9 9M6 5H8.5M6 5v2.5M3 17l2-2M15 15l2 2"),
+  courier: I("M3 13c1.5-3 3-4.5 6-4.5l2-3 1.5.5-.5 2.5c2 .5 3.5 2 4.5 4l-2 .5-1-1.5M7 13l-1 3.5M12 12.5l1 4M9 8.5 7.5 6"),
+  road: I("M7 3 4 17M13 3l3 14M10 4v2M10 9v2M10 14v2"),
+  ship: I("M3 13.5h14l-2 3.5H5zM10 3v10M10 3l5 7.5h-5M10 5 6 10.5h4"),
+};
+interface TMode { name: string; mpd: number; hpd: number; f: number; note: string; verb: string; ground: string; icon: string }
+// Miles per day are typical figures for each kind of traveller; f converts straight-line miles to miles on the ground.
+const MODES: Record<string, TMode> = {
+  walk: { name: "On foot", mpd: 20, hpd: 8, f: 1.25, verb: "on foot", ground: "winding paths", icon: ICON.walk,
+    note: "A traveller on foot covered about 20 miles (32 km) in a day of 7–8 hours." },
+  flock: { name: "With flocks & family", mpd: 8, hpd: 8, f: 1.3, verb: "with flocks and children", ground: "grazing routes", icon: ICON.flock,
+    note: "Herds and little ones set the pace — Jacob kept to it rather than drive the animals hard (Gen 33:13–14). About 6–10 miles a day." },
+  camel: { name: "Camel caravan", mpd: 24, hpd: 9, f: 1.2, verb: "by camel caravan", ground: "caravan routes", icon: ICON.camel,
+    note: "Trading caravans like the one bound for Egypt (Gen 37:25) made roughly 20–25 miles a day between wells." },
+  company: { name: "Large company", mpd: 7.5, hpd: 7, f: 1.25, verb: "as a large company", ground: "roads", icon: ICON.company,
+    note: "Ezra’s company took four months to travel some 900 miles from Babylon to Jerusalem (Ezra 7:9) — about 7–8 miles a day." },
+  army: { name: "Army on the march", mpd: 15, hpd: 8, f: 1.2, verb: "on the march", ground: "roads", icon: ICON.army,
+    note: "An army with baggage and supply carts averaged about 12–18 miles a day." },
+  courier: { name: "Mounted courier", mpd: 50, hpd: 10, f: 1.2, verb: "by mounted courier", ground: "roads", icon: ICON.courier,
+    note: "Royal messengers on fast horses carried urgent word (Esth 8:10, 14). Changing horses, they could cover 50 miles or more a day." },
+  road: { name: "Roman roads", mpd: 22, hpd: 8, f: 1.15, verb: "on foot along Roman roads", ground: "Roman roads", icon: ICON.road,
+    note: "Paved, milestoned Roman roads let a traveller on foot keep a steady 20–25 miles a day." },
+  ship: { name: "By sea", mpd: 100, hpd: 24, f: 1.1, verb: "under sail", ground: "the sailing route", icon: ICON.ship,
+    note: "With fair winds a merchant ship sailed day and night at 4–5 knots, about 100 miles a day — when the wind failed, far less (Acts 27:7–8; 28:13)." },
+};
+const ERA_MODES: Record<string, string[]> = {
+  patriarchs: ["walk", "flock", "camel"], exodus: ["company", "flock", "walk"], judges: ["walk", "flock", "army"],
+  united: ["walk", "army", "courier", "ship"], divided: ["walk", "army", "courier"], assyrian: ["walk", "army", "courier"],
+  exile: ["company", "walk", "army"], persian: ["walk", "company", "courier"], hellenistic: ["walk", "army", "ship"],
+  jesus: ["road", "walk", "ship"], apostolic: ["road", "ship", "courier"],
+};
+const EMPTY_ART = `<svg viewBox="0 0 120 44" width="120" height="44" aria-hidden="true"><path d="M12 32C30 10 52 38 70 20s30-6 38 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 4" stroke-linecap="round" opacity=".55"/><circle cx="12" cy="32" r="4.5" fill="var(--panel)" stroke="currentColor" stroke-width="1.8"/><circle cx="70" cy="20" r="3.5" fill="var(--panel)" stroke="currentColor" stroke-width="1.6"/><circle cx="108" cy="24" r="4.5" fill="currentColor"/></svg>`;
+
+function travelTime(mi: number, m: TMode): HTMLElement { return h("span", { class: "tt" }, travelText(mi, m)); }
+
 // ---------------------------------------------------------------- the map
 export interface MapHandle { el: HTMLElement; destroy(): void; select(id: string | null, fly?: boolean): void; setEra(id: EraId): void }
 
@@ -132,6 +177,8 @@ export async function createMap(host: HTMLElement, opts: MapOpen & { mode: "page
   let eraId: EraId = opts.era ?? (opts.verse ? eraForVerse(opts.verse) : (localStorage.getItem(ERA_KEY) as EraId)) ?? "patriarchs";
   if (!eraById.has(eraId)) eraId = "patriarchs";
   let selected: Place | null = null;
+  let measuring = false;
+  const wps: WP[] = [];
   const activeRoutes = new Set<string>();
   let dark = isDark();
 
@@ -173,6 +220,8 @@ export async function createMap(host: HTMLElement, opts: MapOpen & { mode: "page
         routes: { type: "geojson", data: rd.lines },
         stops: { type: "geojson", data: rd.stops },
         places: { type: "geojson", data: placeFeatures() },
+        measure: { type: "geojson", data: measureData() },
+        "measure-prev": { type: "geojson", data: EMPTY },
       },
       layers: [
         { id: "land", type: "background", paint: { "background-color": c.land } },
@@ -214,6 +263,14 @@ export async function createMap(host: HTMLElement, opts: MapOpen & { mode: "page
           "circle-stroke-color": ["case", ["==", ["get", "era"], 1], c.ring, c.faded],
           "circle-stroke-width": byMinZoom(["case", ["==", ["get", "era"], 1], 1.3, 1.1], 0, 0.2) as any,
           "circle-opacity": byMinZoom(1, 0, 0.2) as any, "circle-stroke-opacity": byMinZoom(1, 0, 0.2) as any } },
+        { id: "measure-casing", type: "line", source: "measure", layout: { "line-cap": "round", "line-join": "round" }, paint: {
+          "line-color": dark ? "#0f1521" : "#fffdf7", "line-opacity": 0.9, "line-width": ["interpolate", ["linear"], ["zoom"], 3, 5, 10, 7.5] as any } },
+        { id: "measure-hl", type: "line", source: "measure", filter: ["==", ["get", "i"], -1], layout: { "line-cap": "round" }, paint: {
+          "line-color": c.hl, "line-opacity": 0.28, "line-width": ["interpolate", ["linear"], ["zoom"], 3, 12, 10, 16] as any } },
+        { id: "measure-line", type: "line", source: "measure", layout: { "line-cap": "round", "line-join": "round" }, paint: {
+          "line-color": c.hl, "line-width": ["interpolate", ["linear"], ["zoom"], 3, 2.2, 10, 3.4] as any } },
+        { id: "measure-prev", type: "line", source: "measure-prev", layout: { "line-cap": "round" }, paint: {
+          "line-color": c.hl, "line-opacity": 0.75, "line-dasharray": [1.4, 1.6], "line-width": ["interpolate", ["linear"], ["zoom"], 3, 2, 10, 3] as any } },
       ],
     };
   }
@@ -346,7 +403,10 @@ export async function createMap(host: HTMLElement, opts: MapOpen & { mode: "page
       if (!el) {
         el = h("div", { class: `lbl ${c.cls}` }, h("span", { class: "t" }, c.text), c.sub ? h("span", { class: "s" }, c.sub) : null);
         if (c.color) el.style.setProperty("--c", c.color);
-        if (c.place) { el.dataset.place = c.place; el.addEventListener("click", (ev) => { ev.stopPropagation(); select(c.place!, false); }); }
+        if (c.place) { el.dataset.place = c.place; el.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          if (measuring) { const p = placeById(c.place!)!; addPoint({ lon: p.x, lat: p.y, name: p.n }); } else select(c.place!, false);
+        }); }
         labelLayer.append(el);
         labelEls.set(c.key, el);
       }
@@ -443,6 +503,7 @@ export async function createMap(host: HTMLElement, opts: MapOpen & { mode: "page
     try { localStorage.setItem(ERA_KEY, id); } catch {}
     activeRoutes.clear();
     renderEraCard();
+    if (measuring) renderMeasure();
     buildCandidates();
     for (const el of labelEls.values()) if (el.classList.contains("lt") || el.classList.contains("lr")) el.classList.remove("on");
     syncHash();
@@ -465,8 +526,9 @@ export async function createMap(host: HTMLElement, opts: MapOpen & { mode: "page
   const wide = () => shell.clientWidth >= 760;
   function pad(extra = 40) {
     const tl = timeline.getBoundingClientRect().height || 120;
-    const cardW = !card.hidden && wide() ? card.getBoundingClientRect().width + 24 : 0;
-    const cardH = !card.hidden && !wide() ? Math.min(card.getBoundingClientRect().height, shell.clientHeight * 0.5) : 0;
+    const side = !mpanel.hidden ? mpanel : card;
+    const cardW = !side.hidden && wide() ? side.getBoundingClientRect().width + 24 : 0;
+    const cardH = !side.hidden && !wide() ? Math.min(side.getBoundingClientRect().height, shell.clientHeight * 0.5) : 0;
     return { top: extra + 50, left: extra, right: extra + cardW, bottom: extra + Math.max(tl, cardH) };
   }
   let marker: maplibregl.Marker | null = null;
@@ -563,6 +625,8 @@ export async function createMap(host: HTMLElement, opts: MapOpen & { mode: "page
       h("p", { class: "meta" }, confDots, CONF[p.c], p.m ? ` · today ${p.m}` : "", p.a ? ` · ${p.a} other proposed site${p.a > 1 ? "s" : ""}` : ""),
       p.f.length ? h("p", { class: "aka" }, "Also ", p.f.slice(0, 4).join(", ")) : null,
       h("div", { class: "eras" }, ...inEras.map((e) => h("button", { class: `chip${e.id === eraId ? " on" : ""}`, onclick: () => setEra(e.id) }, e.name.replace(/^The /, "")))),
+      h("button", { class: "ghost small bmap-from", type: "button", onclick: () => { const pl = p; setMeasure(true); addPoint({ lon: pl.x, lat: pl.y, name: pl.n }); } },
+        h("span", { html: RULER }), "Measure a journey from here"),
       h("p", { class: "count" }, `Mentioned in ${p.v.length} verse${p.v.length === 1 ? "" : "s"}`),
       refsWrap] as (HTMLElement | null)[]).filter(Boolean) as HTMLElement[]);
     card.hidden = false;
@@ -610,6 +674,11 @@ export async function createMap(host: HTMLElement, opts: MapOpen & { mode: "page
 
   // ---------- interaction ----------
   map.on("click", (e) => {
+    if (measuring) {
+      if (suppressClick) { suppressClick = false; return; }
+      addPoint(snapAt(e.point, e.lngLat));
+      return;
+    }
     const box: [maplibregl.PointLike, maplibregl.PointLike] = [[e.point.x - 9, e.point.y - 9], [e.point.x + 9, e.point.y + 9]];
     const z = map.getZoom();
     const feats = map.queryRenderedFeatures(box, { layers: ["places"] }).filter((f) => (f.properties!.z as number) <= z + 0.2);
@@ -624,8 +693,234 @@ export async function createMap(host: HTMLElement, opts: MapOpen & { mode: "page
   map.on("mousemove", (e) => {
     const z = map.getZoom();
     const f = map.queryRenderedFeatures([[e.point.x - 7, e.point.y - 7], [e.point.x + 7, e.point.y + 7]], { layers: ["places"] }).some((f) => (f.properties!.z as number) <= z + 0.2);
-    map.getCanvas().style.cursor = f ? "pointer" : "";
+    map.getCanvas().style.cursor = measuring ? "crosshair" : f ? "pointer" : "";
   });
+
+  // ---------- measure: distance and travel time ----------
+  let suppressClick = false, modeId = "", hoverSeg = -1;
+  const pills: maplibregl.Marker[] = [];
+  const measureBtn = h("button", { class: "bmap-mbtn card", type: "button", "aria-pressed": "false", "aria-label": "Measure distance and travel time", title: "Measure distance & travel time (M)",
+    onclick: () => setMeasure(!measuring), html: RULER });
+  const mpanel = h("section", { class: "bmap-card bmap-measure card", hidden: true, "aria-label": "Measure a journey", "aria-live": "polite" });
+  shell.append(measureBtn, mpanel);
+  const cursorPill = h("div", { class: "bmap-mpill cursor", hidden: true });
+  shell.append(cursorPill);
+
+  function measureData(): GeoJSON.FeatureCollection {
+    const features: GeoJSON.Feature[] = [];
+    for (let i = 1; i < wps.length; i++)
+      features.push({ type: "Feature", properties: { i: i - 1 }, geometry: { type: "LineString", coordinates: arc(wps[i - 1], wps[i]) } });
+    return { type: "FeatureCollection", features };
+  }
+  const modesNow = () => (ERA_MODES[eraId] ?? ["walk"]).map((id) => ({ id, ...MODES[id] }));
+  const mode = () => { const ms = modesNow(); return ms.find((m) => m.id === modeId) ?? ms[0]; };
+
+  function snapAt(pt: maplibregl.Point, ll: maplibregl.LngLat): WPIn {
+    const z = map.getZoom();
+    const feats = map.queryRenderedFeatures([[pt.x - 14, pt.y - 14], [pt.x + 14, pt.y + 14]], { layers: ["places"] }).filter((f) => (f.properties!.z as number) <= z + 0.2);
+    if (feats.length) {
+      const best = feats.map((f) => placeById(f.properties!.id)!).map((p) => { const q = map.project([p.x, p.y]); return { p, d: Math.hypot(q.x - pt.x, q.y - pt.y) }; }).sort((a, b) => a.d - b.d)[0].p;
+      return { lon: best.x, lat: best.y, name: best.n };
+    }
+    return { lon: ll.lng, lat: ll.lat };
+  }
+  function nearName(w: WPIn): string {
+    if (w.name) return w.name;
+    let best: Place | null = null, bd = Infinity;
+    for (const p of places) { const d = miles(w, { lon: p.x, lat: p.y }); if (d < bd) { bd = d; best = p; } }
+    return best && bd < 12 ? `near ${best.n}` : `${Math.abs(w.lat).toFixed(2)}°${w.lat >= 0 ? "N" : "S"}, ${Math.abs(w.lon).toFixed(2)}°${w.lon >= 0 ? "E" : "W"}`;
+  }
+
+  function makeMarker(w: WP) {
+    const el = h("div", { class: "bmap-wp", title: "Drag to move · click to remove" });
+    let moved = false;
+    const m = new maplibregl.Marker({ element: el, draggable: true }).setLngLat([w.lon, w.lat]).addTo(map);
+    m.on("dragstart", () => { moved = true; el.classList.add("drag"); });
+    m.on("drag", () => { const ll = m.getLngLat(); w.lon = ll.lng; w.lat = ll.lat; w.name = undefined; updateMeasure(false); });
+    m.on("dragend", () => {
+      el.classList.remove("drag");
+      const s2 = snapAt(map.project(m.getLngLat()), m.getLngLat());
+      Object.assign(w, { lon: s2.lon, lat: s2.lat, name: s2.name });
+      m.setLngLat([w.lon, w.lat]);
+      updateMeasure();
+      setTimeout(() => (moved = false), 0);
+    });
+    el.addEventListener("click", (ev) => { ev.stopPropagation(); if (!moved) removePoint(wps.indexOf(w)); });
+    w.m = m;
+  }
+  function addPoint(w: WPIn) {
+    const last = wps[wps.length - 1];
+    if (last && Math.abs(last.lon - w.lon) < 1e-6 && Math.abs(last.lat - w.lat) < 1e-6) return;
+    const wp = { ...w } as WP;
+    wps.push(wp);
+    makeMarker(wp);
+    updateMeasure();
+  }
+  function removePoint(i: number) {
+    if (i < 0) return;
+    wps[i].m.remove();
+    wps.splice(i, 1);
+    updateMeasure();
+  }
+  function clearPoints() { for (const w of wps) w.m.remove(); wps.length = 0; updateMeasure(); }
+
+  function updateMeasure(full = true) {
+    (map.getSource("measure") as maplibregl.GeoJSONSource | undefined)?.setData(measureData());
+    wps.forEach((w, i) => {
+      const el = w.m.getElement();
+      el.classList.toggle("first", i === 0);
+      el.classList.toggle("last", i === wps.length - 1 && i > 0);
+      el.dataset.n = String(i + 1);
+    });
+    // Distance pills at each segment's midpoint.
+    while (pills.length > Math.max(0, wps.length - 1)) pills.pop()!.remove();
+    for (let i = 1; i < wps.length; i++) {
+      const a = wps[i - 1], b = wps[i];
+      const mid = arc(a, b)[8];
+      const txt = fmtMiles(miles(a, b));
+      if (!pills[i - 1]) pills[i - 1] = new maplibregl.Marker({ element: h("div", { class: "bmap-mpill" }), anchor: "center" }).setLngLat(mid as [number, number]).addTo(map);
+      pills[i - 1].setLngLat(mid as [number, number]);
+      pills[i - 1].getElement().textContent = txt;
+    }
+    fitPills();
+    if (full) renderMeasure();
+    else renderTotals();
+  }
+  function fitPills() {
+    pills.forEach((p, i) => {
+      const a = map.project([wps[i].lon, wps[i].lat]), b = map.project([wps[i + 1].lon, wps[i + 1].lat]);
+      p.getElement().classList.toggle("tight", Math.hypot(a.x - b.x, a.y - b.y) < 70);
+      p.getElement().classList.toggle("hl", i === hoverSeg);
+    });
+  }
+  map.on("zoom", () => { if (pills.length) fitPills(); });
+
+  let totalsEl: HTMLElement | null = null;
+  function totals() {
+    const m = mode();
+    const segs = wps.slice(1).map((w, i) => miles(wps[i], w));
+    const sum = segs.reduce((a, b) => a + b, 0);
+    return { m, segs, sum };
+  }
+  function renderTotals() {
+    if (!totalsEl) return;
+    const { m, sum } = totals();
+    totalsEl.replaceChildren(
+      h("div", { class: "mt-dist" }, h("span", { class: "big" }, fmtMiles(sum)), h("span", { class: "km" }, fmtKm(sum))),
+      h("div", { class: "mt-time" }, h("span", { class: "approx" }, "≈ "), travelTime(sum, m), h("span", { class: "how" }, ` ${m.verb}`)),
+      h("div", { class: "mt-sub" }, `${fmtMiles(sum * m.f)} along the way · straight-line distance × ${m.f} for ${m.ground}`));
+  }
+  function renderMeasure() {
+    const ms = modesNow();
+    if (!ms.some((x) => x.id === modeId)) modeId = ms[0].id;
+    const { m, segs } = totals();
+    const era = eraById.get(eraId)!;
+    const head = h("div", { class: "mh" },
+      h("span", { class: "mh-ic", html: RULER }),
+      h("div", { class: "mh-t" }, h("p", { class: "eyebrow" }, `Travel in ${era.name.replace(/^The /, "the ")}`), h("h2", {}, "Measure a journey")),
+      h("button", { class: "card-x ghost", "aria-label": "Stop measuring", title: "Done (Esc)", onclick: () => setMeasure(false) }, "×"));
+    const modeRow = h("div", { class: "mm", role: "radiogroup", "aria-label": "How they travelled" }, ...ms.map((x) =>
+      h("button", { class: `chip${x.id === m.id ? " on" : ""}`, role: "radio", "aria-checked": String(x.id === m.id), title: `${x.mpd} miles a day`,
+        onclick: () => { modeId = x.id; renderMeasure(); } }, h("span", { class: "mm-ic", html: x.icon }), x.name)));
+    const note = h("p", { class: "mnote" }, m.note);
+    const kids: (HTMLElement | null)[] = [head, modeRow, note];
+    if (wps.length < 2) {
+      kids.push(h("div", { class: "mempty" },
+        h("div", { class: "mempty-art", html: EMPTY_ART }),
+        h("p", {}, wps.length ? "Now click where they travelled next." : "Click a town on the map to start."),
+        h("p", { class: "muted" }, "Keep clicking to trace a route, or drag from one town to another. Drag a point to move it; click it to remove it.")));
+    } else {
+      totalsEl = h("div", { class: "mt" });
+      kids.push(totalsEl);
+      const list = h("ol", { class: "msegs" }, ...segs.map((d, i) => {
+        const li = h("li", { onpointerenter: () => hl(i), onpointerleave: () => hl(-1) },
+          h("span", { class: "ms-n" }, String(i + 1)),
+          h("span", { class: "ms-r" }, h("span", { class: "a" }, nearName(wps[i])), h("span", { class: "arr" }, " → "), h("span", { class: "b" }, nearName(wps[i + 1]))),
+          h("span", { class: "ms-d" }, fmtMiles(d)),
+          h("span", { class: "ms-t" }, travelTime(d, m)));
+        return li;
+      }));
+      kids.push(h("p", { class: "eyebrow mseg-h" }, `${segs.length} leg${segs.length === 1 ? "" : "s"}`), list,
+        h("div", { class: "mact" },
+          h("button", { class: "ghost small", type: "button", onclick: () => removePoint(wps.length - 1) }, "Undo last point"),
+          h("button", { class: "ghost small", type: "button", onclick: () => { clearPoints(); } }, "Clear"),
+          h("button", { class: "ghost small", type: "button", title: "Fit the whole route", onclick: () => fitPath() }, "Show all")));
+    }
+    kids.push(h("p", { class: "mfoot" }, "Estimates for planning and imagination: real routes followed roads, valleys and water, and pace varied with weather, terrain and Sabbath rest."));
+    mpanel.replaceChildren(...kids.filter(Boolean) as HTMLElement[]);
+    renderTotals();
+  }
+  function hl(i: number) {
+    hoverSeg = i;
+    if (map.getLayer("measure-hl")) map.setFilter("measure-hl", ["==", ["get", "i"], i]);
+    fitPills();
+  }
+  function fitPath() {
+    if (wps.length < 2) return;
+    const b = new maplibregl.LngLatBounds();
+    wps.forEach((w) => b.extend([w.lon, w.lat]));
+    map.fitBounds(b, { padding: pad(60), maxZoom: 10, duration: 800 });
+  }
+  function setMeasure(on: boolean) {
+    if (on === measuring) return;
+    measuring = on;
+    measureBtn.setAttribute("aria-pressed", String(on));
+    shell.classList.toggle("measuring", on);
+    if (on) {
+      if (selected) select(null);
+      mpanel.hidden = false;
+      shell.classList.add("card-open");
+      renderMeasure();
+    } else {
+      clearPoints();
+      mpanel.hidden = true;
+      cursorPill.hidden = true;
+      (map.getSource("measure-prev") as maplibregl.GeoJSONSource | undefined)?.setData(EMPTY);
+      if (card.hidden) shell.classList.remove("card-open");
+      map.getCanvas().style.cursor = "";
+    }
+  }
+
+  // Live preview from the last point (or a dragged-from town) to the pointer.
+  let dragFrom: WPIn | null = null, dragStart: maplibregl.Point | null = null;
+  function preview(from: WPIn | null, e: maplibregl.MapMouseEvent) {
+    const src = map.getSource("measure-prev") as maplibregl.GeoJSONSource | undefined;
+    if (!from) { src?.setData(EMPTY); cursorPill.hidden = true; return; }
+    const to = snapAt(e.point, e.lngLat);
+    src?.setData({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: arc(from, to) } } as any);
+    const d = miles(from, to);
+    const { sum, m } = totals();
+    const add = dragFrom && wps[wps.length - 1] !== (dragFrom as any) ? 0 : sum;
+    cursorPill.replaceChildren(...[h("div", {}, h("strong", {}, fmtMiles(d)), h("span", {}, ` · ${travelText(d, m)}`)),
+      wps.length > 1 && add ? h("span", { class: "tot" }, `total ${fmtMiles(add + d)}`) : null, to.name ? h("span", { class: "to" }, to.name) : null].filter((x): x is HTMLElement => !!x));
+    cursorPill.style.transform = `translate(${Math.round(e.point.x + 16)}px, ${Math.round(e.point.y + 14)}px)`;
+    cursorPill.hidden = false;
+  }
+  map.on("mousedown", (e) => {
+    if (!measuring || e.originalEvent.button !== 0) return;
+    if ((e.originalEvent.target as HTMLElement).closest?.(".bmap-wp, .lbl")) return; // moving a point / clicking a label
+    const s2 = snapAt(e.point, e.lngLat);
+    if (!s2.name) return; // plain drags still pan the map
+    e.preventDefault();
+    dragFrom = s2; dragStart = e.point;
+  });
+  map.on("mousemove", (e) => {
+    if (!measuring) return;
+    if (dragFrom) { preview(dragFrom, e); return; }
+    const last = wps[wps.length - 1];
+    preview(last ?? null, e);
+  });
+  map.on("mouseup", (e) => {
+    if (!dragFrom) return;
+    const from = dragFrom; dragFrom = null;
+    if (dragStart && Math.hypot(e.point.x - dragStart.x, e.point.y - dragStart.y) > 6) {
+      suppressClick = true;
+      setTimeout(() => (suppressClick = false), 50);
+      addPoint(from);
+      addPoint(snapAt(e.point, e.lngLat));
+    }
+  });
+  map.getCanvas().addEventListener("mouseleave", () => { cursorPill.hidden = true; (map.getSource("measure-prev") as maplibregl.GeoJSONSource | undefined)?.setData(EMPTY); });
 
   function syncHash() {
     if (opts.mode !== "page") return;
@@ -639,12 +934,15 @@ export async function createMap(host: HTMLElement, opts: MapOpen & { mode: "page
     if (opts.mode === "docked" && !shell.contains(document.activeElement)) return;
     const typing = (e.target as HTMLElement)?.matches?.("input, textarea, [contenteditable]");
     if (e.key === "Escape") {
+      if (measuring) { setMeasure(false); e.preventDefault(); e.stopPropagation(); return; }
       if (selected) { select(null); e.preventDefault(); e.stopPropagation(); return; }
       if (opts.mode !== "page") { close(); e.preventDefault(); e.stopPropagation(); }
       return;
     }
     if (typing) return;
     if (e.key === "/") { e.preventDefault(); searchInput.focus(); }
+    else if ((e.key === "m" || e.key === "M") && !e.metaKey && !e.ctrlKey && !e.altKey) setMeasure(!measuring);
+    else if (measuring && (e.key === "Backspace" || e.key === "Delete") && wps.length) { e.preventDefault(); removePoint(wps.length - 1); }
     else if (e.key === "[") step(-1);
     else if (e.key === "]") step(1);
   };
@@ -656,6 +954,7 @@ export async function createMap(host: HTMLElement, opts: MapOpen & { mode: "page
     if (d === dark) return;
     dark = d;
     map.setStyle(style(), { diff: false });
+    map.once("styledata", () => updateMeasure());
     if (selected) select(selected.id, false);
   });
   themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
@@ -685,6 +984,7 @@ export async function createMap(host: HTMLElement, opts: MapOpen & { mode: "page
     destroyed = true;
     window.removeEventListener("keydown", onKey, true);
     themeObs.disconnect(); ro.disconnect();
+    for (const w of wps) w.m.remove();
     cancelAnimationFrame(frame);
     map.remove();
     shell.remove();
