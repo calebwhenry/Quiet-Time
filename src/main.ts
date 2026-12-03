@@ -9,6 +9,7 @@ import { initStore, loadPlan, pullDocs, type Plan } from "./store";
 import { renderWorkspace } from "./workspace";
 import { notesPage, sermonsPage, planPage, settingsPage } from "./pages";
 import { dashboard, loginPage, topbar } from "./home";
+import { mountAssistant, setAssistantContext } from "./assistant";
 import { h } from "./ui";
 import { startActivity } from "./activity";
 
@@ -25,6 +26,7 @@ async function route() {
   const parts = (path || "/").split("/").filter(Boolean);
   window.scrollTo(0, 0);
   root.classList.remove("fill-root");
+  if (parts[0] !== "day") setAssistantContext({ page: parts[0] || "home" });
   try {
     if (parts[0] === "day" && plan) await renderWorkspace(root, plan, Number(parts[1]), params.get("v") ? Number(params.get("v")) : undefined);
     else if (parts[0] === "notes") await notesPage(root, params);
@@ -43,6 +45,7 @@ async function start() {
   started = true;
   await initStore();
   startActivity();
+  mountAssistant();
   plan = await loadPlan();
   pullDocs("notes").catch(() => {});
   pullDocs("sermons").catch(() => {});

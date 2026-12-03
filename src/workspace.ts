@@ -6,6 +6,7 @@ import { notesPanel } from "./notes";
 import { wordmark } from "./hero";
 import { ping } from "./activity";
 import { loadPlaces, linkedText, openMapOverlay, openMapDocked, eraForVerse } from "./places";
+import { setAssistantContext } from "./assistant";
 import { loadChapter, tokenize, linksFor, diffMarks, wordNodes, layoutInterlinear, openWordCard, showDiffTip, hideDiffTip, loadFonts, type ILChapter } from "./interlinear";
 
 interface VerseCtl {
@@ -439,6 +440,7 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
     c.row.classList.add("active");
     c.refEl?.classList.add("active");
     if (ilOn) { if (prev) renderRef(prev); renderRef(c); }
+    setAssistantContext({ verse_id: c.id, day, passages: passages.map((p) => ({ s: p.start_id, e: p.end_id })) });
     notes.setVerse(c.id);
     scrollRefToActive(false);
     requestAnimationFrame(() => scrollTxToCaret(c));

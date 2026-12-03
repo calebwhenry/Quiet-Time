@@ -62,6 +62,15 @@ Imported on 2026-11-25; see `supabase/seed/README.md` for provenance and checksu
 
 Anything you typed before the import is kept and re-checked automatically the next time each day is opened.
 
+## Study companion (AI)
+
+The ✦ button in the corner (⌥A) opens a conversation with Claude that knows where you are reading, sees your notes, remembers what you ask it to, and can quote classic commentaries (Matthew Henry, Jamieson-Fausset-Brown, Adam Clarke, Tyndale Open Study Notes and others via [bible.helloao.org](https://bible.helloao.org)). Ask it to "remind me when I'm in Luke 1 to explore this" and the reminder steps in when you reach Luke 1.
+
+- Runs in the `assistant` Supabase Edge Function (`supabase/functions/assistant`). It calls the Anthropic API as the signed-in owner, so row-level security still applies. The browser never sees the API key.
+- Tables: `supabase/migrations/0004_assistant.sql` (`ai_reminders`, `ai_memories`, `ai_messages`, `ai_usage`).
+- Secrets (Supabase → Edge Functions → Secrets): `ANTHROPIC_API_KEY` (required), `ASSISTANT_MODEL` (default `claude-sonnet-5-5`), `ASSISTANT_DAILY_USD` (spend cap per day, default 3).
+- The function reuses `src/books.ts`; after editing it run `tools/sync_function_books.sh` and redeploy.
+
 ## Hebrew & Greek
 
 The **Hebrew/Greek** button in the workspace (⌥O) opens the original language for the verse you are typing: under each line of English is the Hebrew or Greek behind it, with a transliteration. Hover an English word to light up the original word(s) it translates, or the reverse. Click any Hebrew/Greek word for a word study: pronunciation, part of speech and parsing, a lexicon definition, how the NIV renders it, its Septuagint/Hebrew counterparts, and every verse where it appears (linked to the day in your plan). An English word that appears more than once in a chapter but stands for genuinely different original words (e.g. *love* in John 21: ἀγαπάω and φιλέω) is always softly shaded, whether or not the Hebrew/Greek is showing; hover it to compare.
