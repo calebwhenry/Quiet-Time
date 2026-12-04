@@ -311,12 +311,18 @@ Deno.serve(async (req) => {
               tot.in += u.input_tokens ?? 0; tot.cr += u.cache_read_input_tokens ?? 0; tot.cw += u.cache_creation_input_tokens ?? 0; tot.out += u.output_tokens ?? 0;
             } else if (ev.type === "content_block_start") {
               const b = ev.content_block;
-              blocks[ev.index] = b.type === "tool_use" ? { ...b, _json: "" } : { ...b, text: b.text ?? "" };
+              // Keep every block exactly as Claude sent it (thinking blocks must be returned with their
+              // text and signature on the next turn of a tool loop).
+              blocks[ev.index] = b.type === "tool_use" ? { ...b, _json: "" }
+                : b.type === "thinking" ? { ...b, thinking: b.thinking ?? "", signature: b.signature ?? "" }
+                : b.type === "text" ? { ...b, text: b.text ?? "" } : { ...b };
               if (b.type === "text" && answer && !answer.endsWith("\n\n")) { answer += "\n\n"; send({ t: "text", d: "\n\n" }); }
             } else if (ev.type === "content_block_delta") {
               const b = blocks[ev.index];
               if (ev.delta.type === "text_delta") { b.text += ev.delta.text; answer += ev.delta.text; send({ t: "text", d: ev.delta.text }); }
               else if (ev.delta.type === "input_json_delta") b._json += ev.delta.partial_json;
+              else if (ev.delta.type === "thinking_delta") b.thinking += ev.delta.thinking;
+              else if (ev.delta.type === "signature_delta") b.signature = (b.signature ?? "") + ev.delta.signature;
             } else if (ev.type === "message_delta") {
               stop = ev.delta?.stop_reason ?? stop;
               tot.out += ev.usage?.output_tokens ?? 0;
@@ -324,9 +330,11 @@ Deno.serve(async (req) => {
               throw new Error(ev.error?.message ?? "stream error");
             }
           }
-          const content = blocks.filter(Boolean).map((b) => b.type === "tool_use"
-            ? { type: "tool_use", id: b.id, name: b.name, input: b._json ? JSON.parse(b._json) : {} }
-            : { type: b.type, text: b.text }).filter((b) => b.type !== "text" || b.text);
+          const content = blocks.filter(Boolean).map((b) => {
+            if (b.type === "tool_use") return { type: "tool_use", id: b.id, name: b.name, input: b._json ? JSON.parse(b._json) : {} };
+            if (b.type === "text") return { type: "text", text: b.text };
+            return b; // thinking / redacted_thinking: pass back unchanged
+          }).filter((b) => b.type !== "text" || b.text);
           msgs.push({ role: "assistant", content });
           if (stop !== "tool_use") break;
           const results = [];
