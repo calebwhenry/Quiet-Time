@@ -7,6 +7,7 @@ import "./style.css";
 import { sb, configured } from "./supabase";
 import { initStore, loadPlan, pullDocs, type Plan } from "./store";
 import { renderWorkspace } from "./workspace";
+import { studyPage } from "./study";
 import { notesPage, sermonsPage, planPage, settingsPage } from "./pages";
 import { dashboard, loginPage, topbar } from "./home";
 import { mountAssistant, setAssistantContext } from "./assistant";
@@ -30,6 +31,7 @@ async function route() {
   try {
     if (parts[0] === "day" && plan) await renderWorkspace(root, plan, Number(parts[1]), params.get("v") ? Number(params.get("v")) : undefined);
     else if (parts[0] === "notes") await notesPage(root, params);
+    else if (parts[0] === "study") await studyPage(root, params, plan);
     else if (parts[0] === "sermons") await sermonsPage(root);
     else if (parts[0] === "plan") planPage(root, plan);
     else if (parts[0] === "settings") settingsPage(root);
@@ -49,6 +51,7 @@ async function start() {
   plan = await loadPlan();
   pullDocs("notes").catch(() => {});
   pullDocs("sermons").catch(() => {});
+  pullDocs("notebook").catch(() => {});
   window.addEventListener("hashchange", route);
   route();
 }

@@ -29,7 +29,7 @@ export async function notesPage(root: HTMLElement, params: URLSearchParams) {
   };
   const open = (d: DocRec) => editorSlot.replaceChildren(docEditor(d, { onChange: run, onClose: () => { editorSlot.replaceChildren(); run(); } }));
   [text, ref, book, tagSel].forEach((el) => el.addEventListener("input", run));
-  shell(root, "Notes",
+  shell(root, "Sticky notes",
     h("div", { class: "filters" }, text, ref, book, tagSel,
       h("button", { class: "primary", onclick: () => open(newDoc("notes", { refs: parseRefs(ref.value) ?? [] })) }, "+ New note")),
     h("div", { class: "split" }, results, editorSlot));
@@ -121,15 +121,16 @@ export function settingsPage(root: HTMLElement) {
     for (const l of localTx) { const r = map.get(l.verse_id); if (!r || (l.typed !== r.typed && l.revision >= (r.revision ?? 0))) map.set(l.verse_id, { ...r, ...l, local_only: true }); }
     const notes = await fetchAll("notes", "id,title,body,refs,tags,revision,created_at,updated_at,deleted_at", "created_at");
     const sermons = await fetchAll("sermons", "id,title,body,refs,note_ids,revision,created_at,updated_at,deleted_at", "created_at");
+    const notebook = await fetchAll("notebook", "id,title,body,refs,tags,meta,revision,created_at,updated_at,deleted_at", "created_at").catch(() => []);
     const { data: progress } = await sb.from("user_progress").select("*").maybeSingle();
     return { app: "quiet-time", format: 1, exported_at: new Date().toISOString(),
-      transcriptions: [...map.values()].sort((a, b) => a.verse_id - b.verse_id), notes, sermons, progress };
+      transcriptions: [...map.values()].sort((a, b) => a.verse_id - b.verse_id), notes, sermons, notebook, progress };
   }
 
   const exportJson = async () => {
     status.textContent = "Preparing…";
     try { const d = await gather(); download(`quiet-time-backup-${stamp()}.json`, JSON.stringify(d, null, 1), "application/json");
-      status.textContent = `Exported ${d.transcriptions.length} verses, ${d.notes.length} notes, ${d.sermons.length} sermons.`; }
+      status.textContent = `Exported ${d.transcriptions.length} verses, ${d.notes.length} notes, ${d.sermons.length} sermons, ${d.notebook.length} notebook pages.`; }
     catch (e: any) { status.textContent = "Export failed: " + e.message; }
   };
   const exportMd = async () => {
@@ -145,12 +146,17 @@ export function settingsPage(root: HTMLElement) {
         if (c !== lastC) { lines.push("", `### ${BOOK_NAMES[b - 1]} ${c}`, ""); lastC = c; }
         lines.push(`${v} ${t.typed.replace(/\s*\n\s*/g, " / ")}`);
       }
-      lines.push("", "# Notes", "");
+      lines.push("", "# Sticky notes", "");
       for (const n of d.notes.filter((n: any) => !n.deleted_at)) {
         lines.push(`## ${n.title || "Untitled"}`, `*${refsText(n.refs)}${n.tags.length ? " · " + n.tags.map((t: string) => "#" + t).join(" ") : ""} · ${n.updated_at.slice(0, 10)}*`, "", n.body, "");
       }
       lines.push("# Sermons", "");
       for (const s of d.sermons.filter((s: any) => !s.deleted_at)) lines.push(`## ${s.title || "Untitled"}`, refsText(s.refs), "", s.body, "");
+      lines.push("# Notebook", "");
+      for (const p of d.notebook.filter((p: any) => !p.deleted_at)) {
+        const m = p.meta ?? {};
+        lines.push(`## ${p.title || "Untitled"}`, `*${[m.speaker, m.source, m.heard_on, refsText(p.refs)].filter(Boolean).join(" · ")}*`, "", p.body, "");
+      }
       download(`quiet-time-${stamp()}.md`, lines.join("\n"), "text/markdown");
       status.textContent = "Markdown exported.";
     } catch (e: any) { status.textContent = "Export failed: " + e.message; }
@@ -173,10 +179,10 @@ export function settingsPage(root: HTMLElement) {
       }
       const docsHave = new Set((await idb.getAll<DocRec>("docs")).map((x) => x.id));
       let docs = 0;
-      for (const [kind, arr] of [["notes", d.notes], ["sermons", d.sermons]] as const) {
+      for (const [kind, arr] of [["notes", d.notes], ["sermons", d.sermons], ["notebook", d.notebook ?? []]] as const) {
         for (const n of arr as any[]) {
           if (docsHave.has(n.id) || n.deleted_at) continue;
-          await saveDoc({ id: n.id, kind, title: n.title, body: n.body, refs: n.refs ?? [], tags: n.tags ?? [], note_ids: n.note_ids ?? [],
+          await saveDoc({ id: n.id, kind, title: n.title, body: n.body, refs: n.refs ?? [], tags: n.tags ?? [], note_ids: n.note_ids ?? [], meta: n.meta ?? undefined,
             revision: 0, deleted: false, created_at: n.created_at, updated_at: n.updated_at }); docs++;
         }
       }
@@ -186,7 +192,7 @@ export function settingsPage(root: HTMLElement) {
 
   shell(root, "Settings",
     h("section", { class: "card" }, h("h3", {}, "Export"),
-      h("p", { class: "small" }, "Download everything you have written: your transcription in canonical order, notes and sermons. Keep a copy somewhere other than this app."),
+      h("p", { class: "small" }, "Download everything you have written: your transcription in canonical order, sticky notes, sermons and notebook pages. Keep a copy somewhere other than this app."),
       h("div", { class: "row" }, h("button", { class: "primary", onclick: exportJson }, "Full backup (JSON)"), h("button", { onclick: exportMd }, "Readable copy (Markdown)"))),
     h("section", { class: "card" }, h("h3", {}, "Restore"),
       h("p", { class: "small" }, "Adds verses, notes and sermons from a backup that are missing here. It never overwrites existing text."),

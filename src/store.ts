@@ -16,14 +16,17 @@ export interface TxRec {
   conflict?: { typed: string; status: TxStatus; revision: number };
   updated_local?: number;
 }
+export type DocKind = "notes" | "sermons" | "notebook";
 export interface DocRec {
   id: string;
-  kind: "notes" | "sermons";
+  kind: DocKind;
   title: string;
   body: string;
   refs: { s: number; e: number }[];
   tags: string[];
   note_ids: string[];
+  /** Notebook pages: { speaker, heard_on (YYYY-MM-DD), source } */
+  meta?: { speaker?: string; heard_on?: string; source?: string };
   revision: number;
   deleted: boolean;
   created_at: string;
@@ -135,7 +138,7 @@ export async function resolveConflict(verse_id: number, keep: "mine" | "cloud") 
 }
 
 // ---------- Notes & sermons ----------
-export async function allDocs(kind: "notes" | "sermons"): Promise<DocRec[]> {
+export async function allDocs(kind: DocKind): Promise<DocRec[]> {
   return (await idb.getAll<DocRec>("docs")).filter((d) => d.kind === kind && !d.deleted);
 }
 /** Save a note/sermon locally. The revision is owned by the sync layer, never by the editor's copy. */
@@ -146,21 +149,23 @@ export async function saveDoc(d: DocRec) {
   emit("pending");
   flushSoon();
 }
-export function newDoc(kind: "notes" | "sermons", init: Partial<DocRec> = {}): DocRec {
+export function newDoc(kind: DocKind, init: Partial<DocRec> = {}): DocRec {
   const now = new Date().toISOString();
   return { id: crypto.randomUUID(), kind, title: "", body: "", refs: [], tags: [], note_ids: [], revision: 0,
     deleted: false, created_at: now, updated_at: now, ...init };
 }
 
-function rowToDoc(kind: "notes" | "sermons", r: any): DocRec {
+function rowToDoc(kind: DocKind, r: any): DocRec {
   return { id: r.id, kind, title: r.title, body: r.body, refs: r.refs ?? [], tags: r.tags ?? [], note_ids: r.note_ids ?? [],
+    meta: r.meta ?? undefined,
     revision: r.revision, deleted: !!r.deleted_at, created_at: r.created_at, updated_at: r.updated_at };
 }
 
-export async function pullDocs(kind: "notes" | "sermons") {
+export async function pullDocs(kind: DocKind) {
   const sinceKey = `pulled:${kind}`;
   const since = (await idb.get<string>("kv", sinceKey)) ?? "1970-01-01T00:00:00Z";
   const cols = kind === "notes" ? "id,title,body,refs,tags,revision,created_at,updated_at,deleted_at"
+    : kind === "notebook" ? "id,title,body,refs,tags,meta,revision,created_at,updated_at,deleted_at"
     : "id,title,body,refs,note_ids,revision,created_at,updated_at,deleted_at";
   let maxTs = since;
   for (let from = 0; ; from += 1000) {
@@ -252,9 +257,15 @@ export async function flush(): Promise<void> {
       const d = await idb.get<DocRec>("docs", k.slice(4));
       if (!d) { await clearDirty(k); continue; }
       const payload: any = { id: d.id, title: d.title, body: d.body, refs: d.refs, deleted: d.deleted, base_revision: d.revision };
-      if (d.kind === "notes") payload.tags = d.tags; else payload.note_ids = d.note_ids;
+      if (d.kind === "notes") payload.tags = d.tags;
+      else if (d.kind === "notebook") { payload.tags = d.tags; payload.meta = d.meta ?? {}; }
+      else payload.note_ids = d.note_ids;
       const { data, error } = await sb.rpc("save_doc", { p_table: d.kind, p: payload });
-      if (error) throw error;
+      if (error) {
+        // A notebook page that can't be saved yet must not hold up notes and sermons; it stays queued.
+        if (d.kind === "notebook") { console.warn("notebook save", error.message); continue; }
+        throw error;
+      }
       if ((data as any).ok) {
         const cur = await idb.update<DocRec>("docs", d.id, (cur) => cur && { ...cur, revision: (data as any).revision });
         if (cur && cur.updated_at === d.updated_at) await clearDirty(k);

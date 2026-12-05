@@ -7,14 +7,17 @@ import { noteCard } from "./notes";
 import SEGMENTS from "./data/segments.json";
 import { loadStats, streaks, counts, localDay, type DayStat } from "./activity";
 import { columnChart } from "./charts";
+import { studyHref, isStudyOpen } from "./study";
 
 export const TOTAL_VERSES = 31086;
 const EMAIL_KEY = "qt-email";
 
 function navLinks() {
   const cur = location.hash.split("?")[0];
-  return [["#/map", "Map"], ["#/notes", "Notes"], ["#/sermons", "Sermons"], ["#/plan", "Plan"], ["#/settings", "Settings"]].map(([href, label]) =>
-    h("a", { href, "aria-current": cur === href ? "page" : null }, label));
+  const study = (["bible", "notebook"] as const).map((p) =>
+    h("a", { href: studyHref(p), "aria-current": isStudyOpen(p) ? "page" : null }, p === "bible" ? "Bible" : "Notebook"));
+  return [...study, ...[["#/map", "Map"], ["#/notes", "Sticky notes"], ["#/sermons", "Sermons"], ["#/plan", "Plan"], ["#/settings", "Settings"]].map(([href, label]) =>
+    h("a", { href, "aria-current": cur === href ? "page" : null }, label))];
 }
 
 export function topbar() {
@@ -152,7 +155,7 @@ async function renderRhythm(el: HTMLElement, planStart: string) {
     format: (v) => v.toLocaleString(),
   });
   const notes = columnChart({
-    title: "Notes", headline: String(t.notes),
+    title: "Sticky notes", headline: String(t.notes),
     sub: `today · ${last30.reduce((a, r) => a + r.notes, 0)} notes in 30 days`,
     points: last30.map((r) => ({ day: r.day, value: r.notes, tip: `${r.notes} ${r.notes === 1 ? "note" : "notes"}, ${r.note_words.toLocaleString()} words` })),
     format: (v) => String(v),

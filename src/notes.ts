@@ -66,7 +66,7 @@ export function notesPanel(ctx: { dayRanges: Ref[]; current: () => number | null
   const head = h("div", { class: "panel-head" });
   const editorSlot = h("div");
   const list = h("div", { class: "note-list" });
-  const search = h("input", { type: "search", placeholder: "Search all notes…", class: "search", oninput: () => renderList() });
+  const search = h("input", { type: "search", placeholder: "Search sticky notes…", class: "search", oninput: () => renderList() });
   el.append(head, editorSlot, search, list);
 
   async function renderList() {

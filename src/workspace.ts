@@ -41,11 +41,11 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
   const refPanel = h("section", { class: "panel ref-panel", "aria-label": "Scripture" });
   const txPanel = h("section", { class: "panel tx-panel", "aria-label": "Transcription" });
   const notes = notesPanel({ dayRanges: ranges, current: () => active?.id ?? null, onReturn: () => active?.ta.focus() });
-  const notesSec = h("section", { class: "panel notes-sec", "aria-label": "Notes" }, notes.el);
+  const notesSec = h("section", { class: "panel notes-sec", "aria-label": "Sticky notes" }, notes.el);
   const panels = [refPanel, txPanel, notesSec];
   const grid = h("div", { class: "workspace" });
   const tabs = h("div", { class: "tabs", role: "tablist" });
-  const tabNames = ["Scripture", "Transcribe", "Notes"];
+  const tabNames = ["Scripture", "Transcribe", "Sticky notes"];
   let mobileTab = 1;
   // When a place name is clicked on desktop or iPad, the map takes the notes panel's place.
   let dock: { select(id: string | null, fly?: boolean): void; setEra(id: any): void; destroy(): void } | null = null;
@@ -310,9 +310,9 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
     dock = null;
     d.destroy();
     notesSec.classList.remove("has-map");
-    notesSec.setAttribute("aria-label", "Notes");
+    notesSec.setAttribute("aria-label", "Sticky notes");
     notesSec.replaceChildren(notes.el);
-    tabNames[2] = "Notes";
+    tabNames[2] = "Sticky notes";
     layoutKey = "";
     applyLayout();
     active?.ta.focus({ preventScroll: true });
