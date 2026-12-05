@@ -157,3 +157,12 @@
   background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .qa-insert[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { .qa { transition: none; } }
+
+/* The map beside the Bible */
+.map-pane { background: var(--paper); }
+.map-pane .map-dock { flex: 1; min-height: 0; position: relative; }
+.bb-il { margin-right: .2rem; }
+.bb-v.il-active { background: var(--hl); }
+.bible-pane .bb-text .bb-v:not(.il-active) { cursor: default; }
+.bible-pane:has(.bb-il[aria-pressed="true"]) .bb-text .bb-v:not(.il-active) { cursor: pointer; }
+@container bb (max-width: 480px) { .bb-il .lbl-l { display: none; } .bb-il .lbl-s { display: inline; } }

@@ -10,9 +10,9 @@
 [lang="grc"] { font-family: var(--grk); }
 
 /* The active verse opens up into lines: English, then the original beneath it. */
-.ref-v.il-active { display: block; margin: .5rem -.35rem; padding: .45rem .55rem .55rem; border-radius: 10px; box-shadow: none; }
-.ref-v.il-active > sup { display: none; }
-.ref-v.il-active .vt { display: block; }
+:is(.ref-v, .bb-v).il-active { display: block; margin: .5rem -.35rem; padding: .45rem .55rem .55rem; border-radius: 10px; box-shadow: none; }
+:is(.ref-v, .bb-v).il-active > sup { display: none; }
+:is(.ref-v, .bb-v).il-active .vt { display: block; }
 .vt .il-num { color: var(--muted); font: 600 .58em var(--sans); vertical-align: super; margin-right: .25em; }
 .il-line + .il-line { margin-top: .35rem; }
 .il-en { color: var(--ink); }
@@ -33,7 +33,7 @@
 .il-src[dir="ltr"] .ow-t { font-size: 1.12em; }
 .ow-tl { font: italic .72rem/1.2 var(--serif); color: var(--muted); white-space: nowrap; direction: ltr; }
 .ow-p { color: var(--muted); }
-.om, .om-tl, .ref-v .w { border-radius: 3px; transition: background-color .16s ease, color .16s ease; }
+.om, .om-tl, :is(.ref-v, .bb-v) .w { border-radius: 3px; transition: background-color .16s ease, color .16s ease; }
 .om { padding: 0 .02em; }
 .il-hl { background: var(--il-hl); color: var(--ink); }
 .il-en .w.lk, .om.lk { cursor: default; }
@@ -41,8 +41,8 @@
 .il-none { margin-top: .35rem; font-family: var(--sans); }
 
 /* Different original words behind one English word in this chapter */
-.ref-v .w.dw { background: var(--dw); box-shadow: 0 0 0 1px var(--dw); }
-.ref-v .w.dw.il-hl { background: var(--il-hl); }
+:is(.ref-v, .bb-v) .w.dw { background: var(--dw); box-shadow: 0 0 0 1px var(--dw); }
+:is(.ref-v, .bb-v) .w.dw.il-hl { background: var(--il-hl); }
 .dw-tip {
   position: fixed; z-index: 60; max-width: 300px; padding: .55rem .75rem; border-radius: 12px;
   background: var(--panel); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(10,12,24,.16);

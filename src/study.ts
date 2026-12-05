@@ -4,7 +4,8 @@ import { h, fmtDate, stripDeadKey } from "./ui";
 import { topbar } from "./home";
 import { BOOK_NAMES, CHAPTERS, vid, splitId, lastVerse, verseIdsInRange, parseRefs, findRefs, type Ref } from "./books";
 import { getVerses, allDocs, saveDoc, newDoc, type DocRec, type Plan } from "./store";
-import { loadPlaces, linkedText, openMapOverlay, eraForVerse } from "./places";
+import { loadPlaces, linkedText, openMapOverlay, openMapDocked, eraForVerse } from "./places";
+import { loadChapter, tokenize, linksFor, diffMarks, wordNodes, layoutInterlinear, openWordCard, showDiffTip, hideDiffTip, loadFonts, type ILChapter } from "./interlinear";
 import { refsText } from "./notes";
 import { setAssistantContext } from "./assistant";
 import { openQuickAsk } from "./quickask";
@@ -28,49 +29,82 @@ export const isStudyOpen = (which: Pane) => openPanes().includes(which);
 export async function studyPage(root: HTMLElement, params: URLSearchParams, plan: Plan | null) {
   let panes = ORDER.filter((p) => (params.get("p") ?? "bible").split(",").includes(p));
   if (!panes.length) panes = ["bible"];
-  const split = panes.length === 2;
   root.classList.add("fill-root");
   const close = (p: Pane) => { location.hash = `#/study?p=${panes.filter((x) => x !== p).join(",")}`; };
+  const both = panes.length === 2;
 
-  const els: Record<Pane, HTMLElement> = {} as any;
-  let bible: Awaited<ReturnType<typeof biblePane>> | null = null;
-  if (panes.includes("bible")) { bible = await biblePane(plan, split ? () => close("bible") : null); els.bible = bible.el; }
-  // With the Bible beside it, a reference typed in the notebook turns the Bible to that passage.
-  if (panes.includes("notebook")) els.notebook = await notebookPane(split ? () => close("notebook") : null, bible ? (r) => bible!.goto(r) : null);
-
-  const main = h("main", { class: `study ${split ? "is-split" : "single"}` });
-  if (split) {
-    let ratio = Number(localStorage.getItem("qt-study-split")) || 0.5;
-    const grip = h("div", { class: "study-grip", role: "separator", "aria-orientation": "vertical", "aria-label": "Resize", tabindex: "0" });
-    const apply = () => main.style.setProperty("--split", `${Math.round(ratio * 1000) / 10}%`);
-    apply();
-    grip.addEventListener("pointerdown", (e) => {
-      grip.setPointerCapture(e.pointerId);
-      const r = main.getBoundingClientRect();
-      const move = (ev: PointerEvent) => { ratio = Math.min(0.75, Math.max(0.25, (ev.clientX - r.left) / r.width)); apply(); };
-      const up = () => { grip.removeEventListener("pointermove", move); localStorage.setItem("qt-study-split", String(ratio)); };
-      grip.addEventListener("pointermove", move);
-      grip.addEventListener("pointerup", up, { once: true });
-    });
-    grip.addEventListener("keydown", (e) => {
-      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-      ratio = Math.min(0.75, Math.max(0.25, ratio + (e.key === "ArrowLeft" ? -0.05 : 0.05)));
-      apply(); localStorage.setItem("qt-study-split", String(ratio));
-    });
-    // Phones: one pane at a time, switched with a segmented control.
-    let shown: Pane = (localStorage.getItem("qt-study-tab") as Pane) || "bible";
-    const seg = h("div", { class: "study-seg", role: "tablist" }, ...ORDER.map((p) =>
-      h("button", { type: "button", role: "tab", "data-p": p, onclick: () => show(p) }, p === "bible" ? "Bible" : "Notebook")));
-    const show = (p: Pane) => {
-      shown = p; localStorage.setItem("qt-study-tab", p);
-      main.dataset.show = p;
-      seg.querySelectorAll<HTMLElement>("[role=tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.p === p)));
-    };
-    show(shown);
-    main.append(seg, els.bible, grip, els.notebook);
-  } else {
-    main.append(els[panes[0]]);
+  // The map, when a place is clicked in the Bible: it takes the right-hand side (in place of the notebook, if open).
+  let map: { el: HTMLElement; handle: { select(id: string | null, fly?: boolean): void; setEra(id: any): void; destroy(): void } | null } | null = null;
+  let mapOpening: Promise<void> | null = null;
+  let pendingPlace: { place: string; verse: number } | null = null;
+  async function showPlace(place: string, verse: number) {
+    const era = eraForVerse(verse);
+    if (window.innerWidth < 760 || !panes.includes("bible")) { openMapOverlay({ place, era, verse }); return; }
+    if (mapOpening) { pendingPlace = { place, verse }; return; }
+    if (map?.handle) { map.handle.setEra(era); map.handle.select(place); return; }
+    const host = h("div", { class: "map-dock" });
+    map = { el: h("section", { class: "study-pane map-pane", "aria-label": "Map" }, host), handle: null };
+    layout();
+    mapOpening = (async () => {
+      const handle = await openMapDocked(host, { place, verse, era }, closeMap);
+      if (map) map.handle = handle; else handle.destroy();
+    })();
+    try { await mapOpening; } finally { mapOpening = null; }
+    if (pendingPlace && map?.handle) { const q = pendingPlace; pendingPlace = null; showPlace(q.place, q.verse); }
   }
+  function closeMap() {
+    if (!map) return;
+    map.handle?.destroy();
+    map = null;
+    layout();
+  }
+  window.addEventListener("hashchange", () => { map?.handle?.destroy(); map = null; hideDiffTip(); }, { once: true });
+
+  const els: Partial<Record<Pane, HTMLElement>> = {};
+  let bible: Awaited<ReturnType<typeof biblePane>> | null = null;
+  if (panes.includes("bible")) { bible = await biblePane(plan, both ? () => close("bible") : null, showPlace); els.bible = bible.el; }
+  // With the Bible beside it, a reference typed in the notebook turns the Bible to that passage.
+  if (panes.includes("notebook")) els.notebook = await notebookPane(both ? () => close("notebook") : null, bible ? (r) => bible!.goto(r) : null);
+
+  const main = h("main", { class: "study" });
+  let ratio = Number(localStorage.getItem("qt-study-split")) || 0.5;
+  const applyRatio = () => main.style.setProperty("--split", `${Math.round(ratio * 1000) / 10}%`);
+  const grip = h("div", { class: "study-grip", role: "separator", "aria-orientation": "vertical", "aria-label": "Resize", tabindex: "0" });
+  grip.addEventListener("pointerdown", (e) => {
+    grip.setPointerCapture(e.pointerId);
+    const r = main.getBoundingClientRect();
+    const move = (ev: PointerEvent) => { ratio = Math.min(0.75, Math.max(0.25, (ev.clientX - r.left) / r.width)); applyRatio(); };
+    const up = () => { grip.removeEventListener("pointermove", move); localStorage.setItem("qt-study-split", String(ratio)); };
+    grip.addEventListener("pointermove", move);
+    grip.addEventListener("pointerup", up, { once: true });
+  });
+  grip.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    ratio = Math.min(0.75, Math.max(0.25, ratio + (e.key === "ArrowLeft" ? -0.05 : 0.05)));
+    applyRatio(); localStorage.setItem("qt-study-split", String(ratio));
+  });
+  // Phones: one pane at a time, switched with a segmented control.
+  const seg = h("div", { class: "study-seg", role: "tablist" }, ...ORDER.map((p) =>
+    h("button", { type: "button", role: "tab", "data-p": p, onclick: () => showTab(p) }, p === "bible" ? "Bible" : "Notebook")));
+  const showTab = (p: Pane) => {
+    localStorage.setItem("qt-study-tab", p);
+    main.dataset.show = p;
+    seg.querySelectorAll<HTMLElement>("[role=tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.p === p)));
+  };
+  showTab((localStorage.getItem("qt-study-tab") as Pane) || "bible");
+  applyRatio();
+
+  function layout() {
+    const left = els.bible ?? els.notebook!;
+    const right = map?.el ?? (els.bible ? els.notebook : undefined);
+    main.className = `study ${right ? "is-split" : "single"}${map ? " has-map" : ""}`;
+    const kids: HTMLElement[] = [];
+    if (right && !map && both) kids.push(seg);
+    kids.push(left);
+    if (right) kids.push(grip, right);
+    main.replaceChildren(...kids);
+  }
+  layout();
   root.replaceChildren(topbar(), main);
 }
 
@@ -93,8 +127,16 @@ const step = (b: number, c: number, d: 1 | -1): { b: number; c: number } | null 
 const label = (p: { b: number; c: number }) => `${BOOK_NAMES[p.b - 1]} ${p.c}`;
 const ARROW = (d: "l" | "r") => `<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="${d === "l" ? "M12.5 4.5 7 10l5.5 5.5" : "M7.5 4.5 13 10l-5.5 5.5"}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
-async function biblePane(plan: Plan | null, onClose: (() => void) | null): Promise<{ el: HTMLElement; goto(r: Ref): Promise<void> }> {
+async function biblePane(plan: Plan | null, onClose: (() => void) | null, onPlace: (place: string, verse: number) => void): Promise<{ el: HTMLElement; goto(r: Ref): Promise<void> }> {
   let pos = startPos(plan);
+  // Hebrew/Greek: shared with the workspace's toggle. The chosen verse (click one) shows the original beneath it.
+  let ilOn = localStorage.getItem("qt-il") === "1";
+  let ilVerse = 0;
+  let ilData: ILChapter | null = null;
+  const verseText = new Map<number, string>();
+  const ilBtn = h("button", { class: "ghost small toggle il-btn bb-il", type: "button", "aria-pressed": String(ilOn),
+    title: "Show the Hebrew/Greek beneath a verse (click a verse to choose it)", onclick: () => setIl(!ilOn) },
+    h("span", { class: "lbl-l" }, "Hebrew/Greek"), h("span", { class: "lbl-s", "aria-hidden": "true" }, "Heb/Gk"));
   const bookSel = h("select", { class: "bb-book", "aria-label": "Book" },
     h("optgroup", { label: "Old Testament" }, ...BOOK_NAMES.slice(0, 39).map((n, i) => h("option", { value: String(i + 1) }, n))),
     h("optgroup", { label: "New Testament" }, ...BOOK_NAMES.slice(39).map((n, i) => h("option", { value: String(i + 40) }, n))));
@@ -110,18 +152,65 @@ async function biblePane(plan: Plan | null, onClose: (() => void) | null): Promi
     h("header", { class: "pane-bar" },
       h("span", { class: "pane-name" }, "Bible"),
       h("div", { class: "bb-nav" }, prevBtn, bookSel, chapSel, nextBtn),
-      h("span", { class: "grow" }),
+      h("span", { class: "grow" }), ilBtn,
       onClose ? h("button", { class: "ghost small pane-x", type: "button", "aria-label": "Close the Bible", title: "Close", onclick: onClose }, "×") : null),
     scroller);
 
   bookSel.addEventListener("change", () => show({ b: +bookSel.value, c: 1 }));
   chapSel.addEventListener("change", () => show({ b: pos.b, c: +chapSel.value }));
   text.addEventListener("click", (e) => {
-    const pl = (e.target as HTMLElement).closest<HTMLElement>(".place");
-    if (!pl) return;
-    const id = Number(pl.closest<HTMLElement>("[data-id]")?.dataset.id);
-    openMapOverlay({ place: pl.dataset.place!, era: eraForVerse(id) });
+    const t = e.target as HTMLElement;
+    const v = t.closest<HTMLElement>(".bb-v");
+    if (!v) return;
+    const id = Number(v.dataset.id);
+    const pl = t.closest<HTMLElement>(".place");
+    if (pl) { onPlace(pl.dataset.place!, id); return; }
+    // With Hebrew/Greek on, clicking a verse opens the original beneath it.
+    if (ilOn && id !== ilVerse) { const prev = ilVerse; ilVerse = id; renderVerse(prev); renderVerse(id); }
   });
+  text.addEventListener("pointerover", (e) => {
+    const dw = (e.target as HTMLElement).closest<HTMLElement>(".w.dw");
+    if (dw && ilData) showDiffTip(dw, ilData, Number(dw.closest<HTMLElement>(".bb-v")?.dataset.id));
+  });
+  text.addEventListener("pointerout", (e) => { if ((e.target as HTMLElement).closest(".w.dw")) hideDiffTip(); });
+
+  function renderVerse(id: number) {
+    const el = text.querySelector<HTMLElement>(`.bb-v[data-id="${id}"]`);
+    const raw = verseText.get(id);
+    if (!el || raw == null) return;
+    const vt = el.querySelector<HTMLElement>(".vt")!;
+    const isIl = ilOn && id === ilVerse;
+    el.classList.toggle("il-active", isIl);
+    const iv = ilData?.v[String(id)];
+    const toks = tokenize(raw);
+    const links = linksFor(iv, toks.length);
+    const marks = links ? diffMarks(ilData, id) : new Map();
+    if (!isIl) { vt.replaceChildren(...(marks.size ? wordNodes(raw, id, toks, marks, false) : linkedText(raw, id))); return; }
+    vt.replaceChildren(h("span", { class: "il-num" }, String(id % 1000)), ...wordNodes(raw, id, toks, marks, true, links));
+    layoutInterlinear(vt, iv, ilData?.lang ?? (splitId(id).b <= 39 ? "he" : "el"), links, id, {
+      onWord: (verseId, mi) => {
+        const m = iv?.m[mi];
+        if (!m) return;
+        const english = [...new Set(links?.m2e.get(mi) ?? [])].sort((x, y) => x - y).map((i) => toks[i]?.w).filter(Boolean).join(" ");
+        openWordCard({ key: m[2], plan: plan ?? undefined, here: { verseId, morph: m, english } });
+      },
+    });
+  }
+  async function setIl(on: boolean) {
+    ilOn = on;
+    localStorage.setItem("qt-il", on ? "1" : "0");
+    ilBtn.setAttribute("aria-pressed", String(on));
+    hideDiffTip();
+    if (on) loadFonts();
+    if (on && !ilVerse) ilVerse = hl?.s && splitId(hl.s).c === pos.c ? hl.s : vid(pos.b, pos.c, 1);
+    for (const id of verseText.keys()) renderVerse(id);
+  }
+  let ilW = 0;
+  new ResizeObserver(() => {
+    if (!ilOn || !ilVerse || scroller.clientWidth === ilW) return;
+    ilW = scroller.clientWidth;
+    requestAnimationFrame(() => renderVerse(ilVerse));
+  }).observe(scroller);
   pane.addEventListener("keydown", (e) => {
     const t = e.target as HTMLElement;
     if (t.matches("input, textarea, select, [contenteditable]") || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -152,11 +241,14 @@ async function biblePane(plan: Plan | null, onClose: (() => void) | null): Promi
     const verses = await getVerses(s, e, ids.length);
     if (my !== token) return;
     if (!verses.size) { text.replaceChildren(h("p", { class: "muted" }, navigator.onLine ? "This chapter couldn’t be loaded." : "You’re offline and this chapter isn’t saved on this device yet.")); return; }
-    text.replaceChildren(h("p", {}, ...ids.flatMap((id) => {
-      const v = verses.get(id);
-      if (!v) return [];
-      return [h("span", { class: "bb-v", "data-id": String(id) }, h("sup", {}, String(id % 1000)), ...linkedText(v.text.replace(/--/g, "—"), id)), " "];
-    })));
+    ilData = await loadChapter(p.b, p.c);
+    if (my !== token) return;
+    verseText.clear();
+    for (const id of ids) { const v = verses.get(id); if (v) verseText.set(id, v.text.replace(/--/g, "\u2014")); }
+    if (ilOn) ilVerse = hl && splitId(hl.s).b === p.b && splitId(hl.s).c === p.c ? hl.s : vid(p.b, p.c, 1);
+    text.replaceChildren(h("p", {}, ...[...verseText.keys()].flatMap((id) =>
+      [h("span", { class: "bb-v", "data-id": String(id) }, h("sup", {}, String(id % 1000)), h("span", { class: "vt" })), " "])));
+    for (const id of verseText.keys()) renderVerse(id);
     scroller.scrollTop = 0;
   };
   let hl: Ref | null = null;
@@ -165,6 +257,7 @@ async function biblePane(plan: Plan | null, onClose: (() => void) | null): Promi
     if (!hl) return;
     const vs = [...text.querySelectorAll<HTMLElement>(".bb-v")].filter((e) => { const id = Number(e.dataset.id); return id >= hl!.s && id <= hl!.e; });
     vs.forEach((e) => e.classList.add("hl"));
+    if (ilOn && vs.length && hl.s !== ilVerse) { const prev = ilVerse; ilVerse = Number(vs[0].dataset.id); renderVerse(prev); renderVerse(ilVerse); }
     if (!vs.length) return;
     // Bring the passage into view (top third of the column) without moving the rest of the page.
     const top = vs[0].getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
