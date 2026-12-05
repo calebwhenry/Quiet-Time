@@ -132,3 +132,7 @@
 .topbar .links a { white-space: nowrap; }
 .topbar .links { min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .topbar .links::-webkit-scrollbar { display: none; }
+
+/* A passage followed from the notebook */
+.bb-v { border-radius: 4px; transition: background-color .6s ease, box-shadow .6s ease; }
+.bb-v.hl { background: var(--hl); box-shadow: 0 0 0 3px var(--hl); }

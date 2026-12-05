@@ -2,7 +2,7 @@
 import "./study.css";
 import { h, fmtDate, stripDeadKey } from "./ui";
 import { topbar } from "./home";
-import { BOOK_NAMES, CHAPTERS, vid, splitId, lastVerse, verseIdsInRange, parseRefs, type Ref } from "./books";
+import { BOOK_NAMES, CHAPTERS, vid, splitId, lastVerse, verseIdsInRange, parseRefs, findRefs, type Ref } from "./books";
 import { getVerses, allDocs, saveDoc, newDoc, type DocRec, type Plan } from "./store";
 import { loadPlaces, linkedText, openMapOverlay, eraForVerse } from "./places";
 import { refsText } from "./notes";
@@ -32,8 +32,10 @@ export async function studyPage(root: HTMLElement, params: URLSearchParams, plan
   const close = (p: Pane) => { location.hash = `#/study?p=${panes.filter((x) => x !== p).join(",")}`; };
 
   const els: Record<Pane, HTMLElement> = {} as any;
-  if (panes.includes("bible")) els.bible = await biblePane(plan, split ? () => close("bible") : null);
-  if (panes.includes("notebook")) els.notebook = await notebookPane(split ? () => close("notebook") : null);
+  let bible: Awaited<ReturnType<typeof biblePane>> | null = null;
+  if (panes.includes("bible")) { bible = await biblePane(plan, split ? () => close("bible") : null); els.bible = bible.el; }
+  // With the Bible beside it, a reference typed in the notebook turns the Bible to that passage.
+  if (panes.includes("notebook")) els.notebook = await notebookPane(split ? () => close("notebook") : null, bible ? (r) => bible!.goto(r) : null);
 
   const main = h("main", { class: `study ${split ? "is-split" : "single"}` });
   if (split) {
@@ -90,7 +92,7 @@ const step = (b: number, c: number, d: 1 | -1): { b: number; c: number } | null 
 const label = (p: { b: number; c: number }) => `${BOOK_NAMES[p.b - 1]} ${p.c}`;
 const ARROW = (d: "l" | "r") => `<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="${d === "l" ? "M12.5 4.5 7 10l5.5 5.5" : "M7.5 4.5 13 10l-5.5 5.5"}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
-async function biblePane(plan: Plan | null, onClose: (() => void) | null): Promise<HTMLElement> {
+async function biblePane(plan: Plan | null, onClose: (() => void) | null): Promise<{ el: HTMLElement; goto(r: Ref): Promise<void> }> {
   let pos = startPos(plan);
   const bookSel = h("select", { class: "bb-book", "aria-label": "Book" },
     h("optgroup", { label: "Old Testament" }, ...BOOK_NAMES.slice(0, 39).map((n, i) => h("option", { value: String(i + 1) }, n))),
@@ -129,7 +131,7 @@ async function biblePane(plan: Plan | null, onClose: (() => void) | null): Promi
 
   function go(d: 1 | -1) { const n = step(pos.b, pos.c, d); if (n) show(n); }
   let token = 0;
-  async function show(p: { b: number; c: number }) {
+  let show = async function (p: { b: number; c: number }) {
     pos = p;
     localStorage.setItem(POS_KEY, String(chapterKey(p.b, p.c)));
     bookSel.value = String(p.b);
@@ -155,17 +157,35 @@ async function biblePane(plan: Plan | null, onClose: (() => void) | null): Promi
       return [h("span", { class: "bb-v", "data-id": String(id) }, h("sup", {}, String(id % 1000)), ...linkedText(v.text.replace(/--/g, "—"), id)), " "];
     })));
     scroller.scrollTop = 0;
+  };
+  let hl: Ref | null = null;
+  function paintHl() {
+    text.querySelectorAll(".bb-v.hl").forEach((e) => e.classList.remove("hl"));
+    if (!hl) return;
+    const vs = [...text.querySelectorAll<HTMLElement>(".bb-v")].filter((e) => { const id = Number(e.dataset.id); return id >= hl!.s && id <= hl!.e; });
+    vs.forEach((e) => e.classList.add("hl"));
+    if (!vs.length) return;
+    // Bring the passage into view (top third of the column) without moving the rest of the page.
+    const top = vs[0].getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+    scroller.scrollTo({ top: Math.max(0, top - scroller.clientHeight * 0.28), behavior: "smooth" });
   }
+  async function goto(r: Ref) {
+    const { b, c, v } = splitId(r.s);
+    hl = { s: r.s, e: v === 1 && r.e === vid(b, c, lastVerse(b, c)) ? r.s - 1 : r.e }; // a whole chapter: no highlight
+    if (b !== pos.b || c !== pos.c) await show({ b, c }); else paintHl();
+  }
+  const show0 = show;
+  show = async (p) => { await show0(p); if (hl && splitId(hl.s).b === p.b && splitId(hl.s).c === p.c) paintHl(); else hl = null; };
   loadPlaces().then(() => show(pos)).catch(() => {});
   await show(pos);
-  return pane;
+  return { el: pane, goto };
 }
 
 // ---------------------------------------------------------------- Notebook
 const PAGE_KEY = "qt-nb-page";
 const NB_ICON = `<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M5 3.5h9.5a1.5 1.5 0 0 1 1.5 1.5v11a1.5 1.5 0 0 1-1.5 1.5H5zM5 3.5v13M8 7h5M8 10h5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
-async function notebookPane(onClose: (() => void) | null): Promise<HTMLElement> {
+async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => void) | null): Promise<HTMLElement> {
   const list = h("div", { class: "nb-list" });
   const search = h("input", { type: "search", class: "nb-search", placeholder: "Search pages…", "aria-label": "Search notebook" });
   const sheet = h("div", { class: "nb-sheet" });
@@ -227,10 +247,29 @@ async function notebookPane(onClose: (() => void) | null): Promise<HTMLElement> 
     refs.addEventListener("blur", () => { refs.value = refsText(d.refs); refMsg.textContent = ""; });
     const tags = input("nb-meta-in", { placeholder: "Tags (grace, prayer)", "aria-label": "Tags", autocapitalize: "off" }, () => d.tags.join(", "),
       (v) => (d.tags = v.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean)));
+    // Follow references: the one just typed (after a short pause) or the one the caret is placed in.
+    let lastRef = "", followT: number | undefined;
+    const follow = (r: Ref | undefined, force = false) => {
+      if (!r || !onRef) return;
+      const k = `${r.s}-${r.e}`;
+      if (k === lastRef && !force) return;
+      lastRef = k; onRef(r);
+    };
+    const refAtCaret = (typing: boolean) => {
+      const t = body.value, at = body.selectionStart ?? 0;
+      const hit = findRefs(t).find((x) => x.start <= at && at <= x.end + (typing ? 2 : 0) && !/\n/.test(t.slice(x.end, at)));
+      return hit?.refs[0];
+    };
     const body = h("textarea", { class: "nb-text", placeholder: "Main points, scriptures, quotes, questions, what to apply…", "aria-label": "Notes" }) as HTMLTextAreaElement;
     body.value = d.body;
     const grow = () => { body.style.height = "auto"; body.style.height = `${Math.max(body.scrollHeight, 360)}px`; };
-    body.addEventListener("input", (e) => { stripDeadKey(body, e); d.body = body.value; grow(); save(); });
+    body.addEventListener("input", (e) => {
+      stripDeadKey(body, e); d.body = body.value; grow(); save();
+      if (onRef) { clearTimeout(followT); followT = window.setTimeout(() => follow(refAtCaret(true)), 450); }
+    });
+    body.addEventListener("click", () => follow(refAtCaret(false), true));
+    body.addEventListener("keyup", (e) => { if (/^(Arrow|Home|End|Page)/.test(e.key)) follow(refAtCaret(false)); });
+    refs.addEventListener("input", () => { if (onRef) { clearTimeout(followT); followT = window.setTimeout(() => follow(d.refs[d.refs.length - 1]), 450); } });
     body.addEventListener("blur", () => { if (timer) save(true); });
     const del = h("button", { class: "ghost small danger", type: "button", onclick: async () => {
       if (!confirm(`Delete “${d.title || "Untitled"}”?`)) return;

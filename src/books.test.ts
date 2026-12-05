@@ -19,3 +19,14 @@ describe("refs", () => {
     expect(verseIdsInRange(40017020, 40017022)).toEqual([40017020, 40017022]);
   });
 });
+
+import { findRefs } from "./books";
+describe("findRefs", () => {
+  const f = (t: string) => findRefs(t).map((x) => t.slice(x.start, x.end));
+  it("finds references in running text", () => {
+    expect(f("Read Romans 8:28 and 1 Cor 13:4-7, then Ps. 23 and Song of Songs 2:1.")).toEqual(["Romans 8:28", "1 Cor 13:4-7", "Ps. 23", "Song of Songs 2:1"]);
+  });
+  it("ignores ordinary words and impossible chapters", () => {
+    expect(f("This is 3 times. Point 2: be still. Jude 9 and Obadiah 2 but John 99:1")).toEqual(["Jude 9", "Obadiah 2"]);
+  });
+});
