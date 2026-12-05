@@ -265,11 +265,25 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
     const grow = () => { body.style.height = "auto"; body.style.height = `${Math.max(body.scrollHeight, 360)}px`; };
     body.addEventListener("input", (e) => {
       stripDeadKey(body, e); d.body = body.value; grow(); save();
-      if (onRef) { clearTimeout(followT); followT = window.setTimeout(() => follow(refAtCaret(true)), 450); }
+      if (!onRef) return;
+      clearTimeout(followT);
+      // A space, Enter or punctuation right after a reference finishes it: go there at once.
+      const t = body.value, at = body.selectionStart ?? 0;
+      if (/[\s.,;:!?)\]]/.test(t[at - 1] ?? "")) {
+        const hit = findRefs(t).find((x) => x.end <= at - 1 && /^[.,;:!?)\]]*$/.test(t.slice(x.end, at - 1)));
+        if (hit) { follow(hit.refs[0]); return; }
+      }
+      followT = window.setTimeout(() => follow(refAtCaret(true)), 450);
     });
     body.addEventListener("click", () => follow(refAtCaret(false), true));
     body.addEventListener("keyup", (e) => { if (/^(Arrow|Home|End|Page)/.test(e.key)) follow(refAtCaret(false)); });
-    refs.addEventListener("input", () => { if (onRef) { clearTimeout(followT); followT = window.setTimeout(() => follow(d.refs[d.refs.length - 1]), 450); } });
+    refs.addEventListener("input", () => {
+      if (!onRef) return;
+      clearTimeout(followT);
+      if (/[\s,;]$/.test(refs.value)) follow(d.refs[d.refs.length - 1]);
+      else followT = window.setTimeout(() => follow(d.refs[d.refs.length - 1]), 450);
+    });
+    refs.addEventListener("keydown", (e) => { if (e.key === "Enter" && onRef) { e.preventDefault(); follow(d.refs[d.refs.length - 1], true); } });
     body.addEventListener("blur", () => { if (timer) save(true); });
     const del = h("button", { class: "ghost small danger", type: "button", onclick: async () => {
       if (!confirm(`Delete “${d.title || "Untitled"}”?`)) return;
