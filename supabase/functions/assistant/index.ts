@@ -24,7 +24,16 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
 interface Note { id: string; title: string; body: string; refs: Ref[]; tags: string[]; updated_at: string }
-interface Ctx { verse_id?: number; passages?: { s: number; e: number }[]; day?: number; page?: string }
+interface Ctx {
+  verse_id?: number; passages?: { s: number; e: number }[]; day?: number; page?: string;
+  /** Quick questions from the notebook: the page being written and the text just before the cursor. */
+  notebook?: { title?: string; speaker?: string; refs?: string; before?: string };
+}
+const QUICK_TOOLS = new Set(["read_passage", "search_notes", "get_commentary"]);
+const QUICK_RULES = `## Quick question (asked from his notebook while he writes)
+Answer in as few words as will do: usually one or two sentences, at most a short list. No preamble, no follow-up offers, no headings. Your answer may be pasted straight into his notes, so write it as a clean note.
+- If he gives the first words of a verse or a paraphrase, identify the passage: give the reference, then the NIV 1984 text, which you must take from read_passage (never from memory). Example shape: "Romans 8:28 — And we know that in all things…"
+- If you aren't sure which passage he means, give the most likely one or two references briefly.`;
 
 const refsText = (refs: Ref[]) => refs.map((r) => formatRange(r.s, r.e)).join("; ");
 const chapterRange = (id: number): Ref => { const { b, c } = splitId(id); return { s: vid(b, c, 1), e: vid(b, c, lastVerse(b, c)) }; };
@@ -124,7 +133,8 @@ ${ctx.verse_id ? `He is at ${formatId(ctx.verse_id)}${ctx.day ? `, on day ${ctx.
 ## Pending reminders
 ${g.reminders.length ? g.reminders.map((r: any) => `- [reminder ${short(r.id)}] at ${formatRange(r.start_id, r.end_id)}: ${r.body}`).join("\n") : "(none)"}
 ${nearby.length ? `\n## His notes on this chapter (full text)\n${nearby.map((n) => `### ${n.title || "Untitled"} (${refsText(n.refs)}) [note ${short(n.id)}]\n${n.body.slice(0, 3000)}`).join("\n\n")}` : ""}
-${g.chapter ? `\n## The chapter he is in (NIV 1984)\n${g.chapter}` : ""}`;
+${g.chapter ? `\n## The chapter he is in (NIV 1984)\n${g.chapter}` : ""}
+${ctx.notebook ? `\n## The notebook page he is writing\nTitle: ${ctx.notebook.title || "(untitled)"}${ctx.notebook.speaker ? `\nSpeaker: ${ctx.notebook.speaker}` : ""}${ctx.notebook.refs ? `\nScripture: ${ctx.notebook.refs}` : ""}\nText just before his cursor:\n${(ctx.notebook.before ?? "").slice(-1500)}` : ""}`;
   return [
     { type: "text", text: stable, cache_control: { type: "ephemeral" } },
     { type: "text", text: dynamic },
@@ -262,25 +272,29 @@ Deno.serve(async (req) => {
   const key = Deno.env.get("ANTHROPIC_API_KEY");
   if (!key) return json({ error: "The assistant isn't set up yet: add ANTHROPIC_API_KEY to the Supabase Edge Function secrets." }, 503);
 
-  let body: { thread_id?: string; message?: string; context?: Ctx };
+  let body: { thread_id?: string; message?: string; context?: Ctx; mode?: string };
   try { body = await req.json(); } catch { return json({ error: "Bad request" }, 400); }
   const thread = String(body.thread_id ?? "");
   const message = String(body.message ?? "").trim().slice(0, 8000);
   const ctx: Ctx = body.context ?? {};
-  if (!/^[0-9a-f-]{36}$/.test(thread) || !message) return json({ error: "Bad request" }, 400);
+  // Quick mode: one-off, concise, nothing saved to the conversation history.
+  const quick = body.mode === "quick";
+  if ((!quick && !/^[0-9a-f-]{36}$/.test(thread)) || !message) return json({ error: "Bad request" }, 400);
 
   const { data: usage } = await sb.from("ai_usage").select("usd").eq("day", today()).maybeSingle();
   if (usage && Number(usage.usd) >= DAILY_USD) return json({ error: `Today's assistant budget ($${DAILY_USD.toFixed(2)}) is used up. It resets at midnight.` }, 429);
 
   const [g, hist] = await Promise.all([
     gather(sb, ctx),
-    sb.from("ai_messages").select("role,body").eq("thread_id", thread).order("created_at", { ascending: false }).limit(24),
+    quick ? Promise.resolve({ data: [] as any[] }) : sb.from("ai_messages").select("role,body").eq("thread_id", thread).order("created_at", { ascending: false }).limit(24),
   ]);
   const history = (hist.data ?? []).reverse().map((m: any) => ({ role: m.role, content: m.body }));
   while (history.length && history[0].role !== "user") history.shift();
-  await sb.from("ai_messages").insert({ thread_id: thread, role: "user", body: message, verse_id: ctx.verse_id ?? null });
+  if (!quick) await sb.from("ai_messages").insert({ thread_id: thread, role: "user", body: message, verse_id: ctx.verse_id ?? null });
 
-  const system = systemBlocks(g, ctx);
+  const system: any[] = systemBlocks(g, ctx);
+  if (quick) system.push({ type: "text", text: QUICK_RULES });
+  const tools = quick ? TOOLS.filter((t) => QUICK_TOOLS.has(t.name)) : TOOLS;
   const msgs: any[] = [...history, { role: "user", content: message }];
   const enc = new TextEncoder();
 
@@ -295,7 +309,7 @@ Deno.serve(async (req) => {
           const res = await fetch("https://api.anthropic.com/v1/messages", {
             method: "POST",
             headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-            body: JSON.stringify({ model: MODEL, max_tokens: 2500, system, tools: TOOLS, messages: msgs, stream: true }),
+            body: JSON.stringify({ model: MODEL, max_tokens: quick ? 900 : 2500, system, tools, messages: msgs, stream: true }),
           });
           if (!res.ok) {
             const t = await res.text();
@@ -337,6 +351,8 @@ Deno.serve(async (req) => {
           }).filter((b) => b.type !== "text" || b.text);
           msgs.push({ role: "assistant", content });
           if (stop !== "tool_use") break;
+          // Quick answers get pasted into notes: drop any "let me look that up" text written before a tool call.
+          if (quick && answer) { answer = ""; send({ t: "reset" }); }
           const results = [];
           for (const b of content.filter((b: any) => b.type === "tool_use")) {
             send({ t: "tool", name: b.name, label: TOOL_LABEL[b.name] ?? b.name });
@@ -350,7 +366,7 @@ Deno.serve(async (req) => {
         console.error(e);
         send({ t: "error", d: "The connection to the assistant was interrupted." });
       }
-      if (answer.trim()) await sb.from("ai_messages").insert({ thread_id: thread, role: "assistant", body: answer.trim(), verse_id: ctx.verse_id ?? null });
+      if (answer.trim() && !quick) await sb.from("ai_messages").insert({ thread_id: thread, role: "assistant", body: answer.trim(), verse_id: ctx.verse_id ?? null });
       const usd = (tot.in * price[0] + tot.out * price[1] + tot.cr * price[2] + tot.cw * price[3]) / 1e6;
       await sb.rpc("ai_add_usage", { p_in: tot.in, p_out: tot.out, p_cr: tot.cr, p_cw: tot.cw, p_usd: usd });
       send({ t: "done", changed: [...changed], usd: Math.round(usd * 10000) / 10000 });

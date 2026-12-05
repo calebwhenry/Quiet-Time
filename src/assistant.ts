@@ -237,6 +237,43 @@ async function send() {
   }
 }
 
+/** A one-off question (no history kept). Streams text through onText; resolves with the full answer. */
+export async function askQuick(message: string, context: AssistantCtx & { notebook?: Record<string, string> },
+  on: { text(acc: string): void; tool(label: string): void }, signal?: AbortSignal): Promise<string> {
+  const { data: s } = await sb.auth.getSession();
+  const res = await fetch(FN_URL, {
+    method: "POST", signal,
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${s.session?.access_token ?? ""}`, apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY },
+    body: JSON.stringify({ mode: "quick", message, context }),
+  });
+  if (!res.ok || !res.body) {
+    let msg = "The assistant isn’t reachable right now.";
+    try { msg = (await res.json()).error ?? msg; } catch { /* keep */ }
+    throw new Error(msg);
+  }
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buf = "", acc = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += value;
+    let i;
+    while ((i = buf.indexOf("\n\n")) >= 0) {
+      const line = buf.slice(0, i).replace(/^data:\s*/, ""); buf = buf.slice(i + 2);
+      let ev: any;
+      try { ev = JSON.parse(line); } catch { continue; }
+      if (ev.t === "text") { acc += ev.d; on.text(acc); }
+      else if (ev.t === "reset") { acc = ""; on.text(acc); }
+      else if (ev.t === "tool") on.tool(ev.label);
+      else if (ev.t === "error") throw new Error(ev.d);
+    }
+  }
+  return acc.trim();
+}
+/** Markdown answer → plain note text. */
+export const plainText = (s: string) => s.replace(/\*\*([^*]+)\*\*/g, "$1").replace(/(^|[^*\w])\*([^*\n]+)\*/g, "$1$2").replace(/`([^`]+)`/g, "$1").replace(/^#{1,4}\s+/gm, "").trim();
+export function currentAssistantCtx() { return ctx; }
+
 function onChanged(what: string[]) {
   if (what.includes("reminders")) loadReminders();
   if (what.includes("notes")) pullDocs("notes").then(() => window.dispatchEvent(new CustomEvent("qt-docs-changed"))).catch(() => {});

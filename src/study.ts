@@ -7,6 +7,7 @@ import { getVerses, allDocs, saveDoc, newDoc, type DocRec, type Plan } from "./s
 import { loadPlaces, linkedText, openMapOverlay, eraForVerse } from "./places";
 import { refsText } from "./notes";
 import { setAssistantContext } from "./assistant";
+import { openQuickAsk } from "./quickask";
 
 type Pane = "bible" | "notebook";
 const ORDER: Pane[] = ["bible", "notebook"];
@@ -276,6 +277,24 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
       followT = window.setTimeout(() => follow(refAtCaret(true)), 450);
     });
     body.addEventListener("click", () => follow(refAtCaret(false), true));
+    // Tab: a quick question for the assistant; its answer can drop straight into the page.
+    body.addEventListener("keydown", (e) => {
+      if (e.key !== "Tab" || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+      e.preventDefault();
+      openQuickAsk(body, () => ({ title: d.title, speaker: d.meta?.speaker ?? "", refs: refsText(d.refs), before: body.value.slice(0, body.selectionStart ?? 0) }),
+        (text, at) => {
+          const v = body.value;
+          const pre = at > 0 && !/\s$/.test(v.slice(0, at)) ? (text.includes("\n") ? "\n" : " ") : "";
+          const post = at < v.length && !/^\s/.test(v.slice(at)) ? " " : "";
+          body.focus({ preventScroll: true });
+          body.setSelectionRange(at, at);
+          // insertText keeps the browser's undo history (⌘Z removes the inserted answer).
+          if (!document.execCommand("insertText", false, pre + text + post)) {
+            body.setRangeText(pre + text + post, at, at, "end");
+            body.dispatchEvent(new Event("input", { bubbles: true }));
+          }
+        });
+    });
     body.addEventListener("keyup", (e) => { if (/^(Arrow|Home|End|Page)/.test(e.key)) follow(refAtCaret(false)); });
     refs.addEventListener("input", () => {
       if (!onRef) return;
