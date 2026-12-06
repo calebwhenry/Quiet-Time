@@ -131,7 +131,8 @@ const REF_IN_TEXT = /(?:^|[^\w])((?:[1-3]\s?)?[A-Z][a-z]+\.?(?:\s(?:of\s)?(?:Son
 /** Scripture references written in ordinary text, with their positions. */
 export function findRefs(text: string): RefHit[] {
   const out: RefHit[] = [];
-  for (const m of text.matchAll(REF_IN_TEXT)) {
+  const re = new RegExp(REF_IN_TEXT.source, "g");
+  for (let m: RegExpExecArray | null; (m = re.exec(text)); ) {
     const raw = m[1];
     const clean = raw.replace(/\.(?=\s)/, "");
     let refs = parseRefs(clean);
@@ -141,8 +142,10 @@ export function findRefs(text: string): RefHit[] {
       const r = parseRefs(`${one[1]} 1:${one[2]}${one[3] ? "-" + one[3] : ""}`);
       if (r && CHAPTERS[splitId(r[0].s).b - 1].length === 1) refs = r;
     }
-    if (!refs) continue;
-    const start = m.index! + m[0].length - raw.length;
+    // Not a reference ("See 1" in "See 1 Corinthians 1:1"): look again one character later, so the
+    // number that belongs to the next book isn't swallowed.
+    if (!refs) { re.lastIndex = m.index + 1; continue; }
+    const start = m.index + m[0].length - raw.length;
     out.push({ start, end: start + raw.length, refs });
   }
   return out;

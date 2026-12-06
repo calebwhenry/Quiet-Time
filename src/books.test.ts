@@ -30,3 +30,11 @@ describe("findRefs", () => {
     expect(f("This is 3 times. Point 2: be still. Jude 9 and Obadiah 2 but John 99:1")).toEqual(["Jude 9", "Obadiah 2"]);
   });
 });
+
+describe("findRefs with numbered books", () => {
+  const f = (t: string) => findRefs(t).map((x) => t.slice(x.start, x.end));
+  it("finds a numbered book after an ordinary word", () => {
+    expect(f("See 1 Corinthians 1:1 now, then read 2 Timothy 3:16 and Point 3 John 3:16")).toEqual(["1 Corinthians 1:1", "2 Timothy 3:16", "John 3:16"]);
+    expect(f("Chapter 1 John 4:8")).toEqual(["1 John 4:8"]);
+  });
+});
