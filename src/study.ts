@@ -281,17 +281,17 @@ async function biblePane(plan: Plan | null, onClose: (() => void) | null, onPlac
 const NB_ICON = `<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M5 3.5h9.5a1.5 1.5 0 0 1 1.5 1.5v11a1.5 1.5 0 0 1-1.5 1.5H5zM5 3.5v13M8 7h5M8 10h5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const BACK = `<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M12 4.5 6.5 10l5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const hashText = (s: string) => { let x = 0; for (let i = 0; i < s.length; i++) x = (x * 31 + s.charCodeAt(i)) | 0; return String(x); };
-const withTransition = (fn: () => void) => {
-  const vt = (document as any).startViewTransition;
-  if (!vt || matchMedia("(prefers-reduced-motion: reduce)").matches) { fn(); return Promise.resolve(); }
-  return (document as any).startViewTransition(fn).finished.catch(() => {});
-};
+// Opening and closing a page: the card grows into the page (and shrinks back) on one ease-in-out curve:
+// a slow start, a quick middle and a long, soft landing.
+const MORPH_EASE = "cubic-bezier(.76, 0, .18, 1)";
+const MORPH_OPEN = 620, MORPH_CLOSE = 560;
+const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => void) | null): Promise<HTMLElement> {
   const stage = h("div", { class: "nb-stage" });
   const search = h("input", { type: "search", class: "nb-search", placeholder: "Search pages…", "aria-label": "Search notebook" }) as HTMLInputElement;
   const backBtn = h("button", { class: "ghost small nb-back", type: "button", onclick: () => showGrid() }, h("span", { html: BACK }), "All pages");
-  const newBtn = h("button", { class: "small nb-new", type: "button", onclick: () => openPage(newDoc("notebook", { meta: { heard_on: today() } }), null, true) }, "+ New page");
+  const newBtn = h("button", { class: "small nb-new", type: "button", onclick: () => openPage(newDoc("notebook", { meta: { heard_on: today() } }), newBtn, true) }, "+ New page");
   const pane = h("section", { class: "study-pane notebook-pane", "data-pane": "notebook", "aria-label": "Notebook" },
     h("header", { class: "pane-bar" },
       h("span", { class: "pane-name" }, "Notebook"), backBtn, h("span", { class: "grow" }), search, newBtn,
@@ -321,18 +321,17 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
 
   // ---------- the pages ----------
   const sortPages = (a: DocRec, b: DocRec) => (b.meta?.heard_on ?? b.created_at).localeCompare(a.meta?.heard_on ?? a.created_at) || b.updated_at.localeCompare(a.updated_at);
-  async function renderGrid() {
-    if (current) return;
+  async function buildGrid(): Promise<HTMLElement> {
     const q = search.value.trim().toLowerCase();
     const pages = (await allDocs("notebook")).filter((d) => !q || `${d.title} ${rt.stripMd(d.body)} ${d.meta?.speaker ?? ""} ${d.tags.join(" ")}`.toLowerCase().includes(q)).sort(sortPages);
-    if (current) return;
     if (!pages.length && !q) {
-      stage.replaceChildren(h("div", { class: "nb-empty" },
+      let start: HTMLElement;
+      const empty = h("div", { class: "nb-empty" },
         h("span", { class: "nb-empty-ic", html: NB_ICON }),
         h("p", { class: "nb-empty-h" }, "A notebook for the sermons you hear"),
         h("p", { class: "muted" }, "A page for each message: the speaker, the main points and what you want to carry with you."),
-        h("button", { class: "primary", type: "button", onclick: () => newBtn.click() }, "+ Start a page")));
-      return;
+        start = h("button", { class: "primary", type: "button", onclick: () => openPage(newDoc("notebook", { meta: { heard_on: today() } }), start, true) }, "+ Start a page"));
+      return empty;
     }
     const grid = h("div", { class: "nb-grid" }, ...pages.map((d) => {
       const card = h("button", { class: "nb-card", type: "button", "data-id": d.id, onclick: () => openPage(d, card) },
@@ -343,32 +342,117 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
       return card;
     }));
     if (!pages.length) grid.append(h("p", { class: "muted nb-none" }, "No pages match."));
-    stage.replaceChildren(h("div", { class: "nb-grid-wrap" }, grid));
+    return h("div", { class: "nb-grid-wrap" }, grid);
   }
+  async function renderGrid() {
+    if (current || morph) return;
+    const el = await buildGrid();
+    if (current || morph) return;
+    const old = stage.querySelector<HTMLElement>(".nb-grid-wrap");
+    const top = old?.scrollTop ?? 0;
+    stage.replaceChildren(el);
+    if (top) el.scrollTop = top;
+  }
+
+  // ---------- the morph between a card and the full page ----------
+  // A plain "shell" (the card's paper) is animated inside the notebook pane, so in split screen the page
+  // grows to fill just the notebook's half, wherever the divider sits.
+  let morph: { stop(): void } | null = null;
+  const inStage = (r: DOMRect) => {
+    const s = stage.getBoundingClientRect();
+    return { x: r.left - s.left, y: r.top - s.top, w: r.width, h: r.height, sw: s.width, sh: s.height };
+  };
+  /** Where a page grows from: its card, the "+ Start a page" button, or (for "+ New page") the corner under it. */
+  function originOf(from: HTMLElement | null) {
+    const s = stage.getBoundingClientRect();
+    if (from && stage.contains(from)) return { ...inStage(from.getBoundingClientRect()), r: parseFloat(getComputedStyle(from).borderRadius) || 18 };
+    const w = Math.min(220, s.width * .5), hh = 140;
+    const right = from ? Math.min(s.width - 12, from.getBoundingClientRect().right - s.left) : s.width / 2 + w / 2;
+    return { x: Math.max(12, right - w), y: 12, w, h: hh, sw: s.width, sh: s.height, r: 18 };
+  }
+  const shellFor = (card: HTMLElement | null) => {
+    const shell = h("div", { class: "nb-morph", "aria-hidden": "true" });
+    let ghost: HTMLElement | null = null;
+    if (card?.classList.contains("nb-card")) {
+      ghost = card.cloneNode(true) as HTMLElement;
+      ghost.className = "nb-card nb-ghost";
+      ghost.removeAttribute("data-id");
+      const r = card.getBoundingClientRect();
+      Object.assign(ghost.style, { width: `${r.width}px`, height: `${r.height}px` });
+      shell.append(ghost);
+    }
+    return { shell, ghost };
+  };
+  const box = (x: number, y: number, w: number, hh: number, r: number) => ({ left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${hh}px`, borderRadius: `${r}px` });
+  // The page itself is clipped to the same moving shape, so its words appear inside the growing paper.
+  const clip = (o: { x: number; y: number; w: number; h: number; sw: number; sh: number }, r: number) =>
+    ({ clipPath: `inset(${o.y}px ${o.sw - o.x - o.w}px ${o.sh - o.y - o.h}px ${o.x}px round ${r}px)` });
+  const FULL = (o: { sw: number; sh: number }) => ({ x: 0, y: 0, w: o.sw, h: o.sh, sw: o.sw, sh: o.sh });
+  /** Run a set of animations; `stop()` jumps to the end state so a quick second click never leaves layers behind. */
+  function play(anims: Animation[], cleanup: () => void) {
+    let done = false;
+    const end = () => { if (done) return; done = true; anims.forEach((a) => a.cancel()); cleanup(); if (morph === handle) morph = null; };
+    const handle = { stop: end };
+    morph = handle;
+    Promise.all(anims.map((a) => a.finished)).then(end, () => {});
+  }
+
+  function openPage(d: DocRec, from: HTMLElement | null, fresh = false) {
+    morph?.stop();
+    leave?.();
+    const o = originOf(from);
+    const before = Array.from(stage.children) as HTMLElement[];
+    const { sheet, focus } = editor(d, fresh);
+    if (reducedMotion()) { stage.replaceChildren(sheet); focus(); return; }
+    const { shell, ghost } = shellFor(from);
+    sheet.classList.add("nb-layer");
+    stage.append(shell, sheet);
+    const t = { duration: MORPH_OPEN, fill: "both" as const };
+    play([
+      shell.animate([box(o.x, o.y, o.w, o.h, o.r), box(0, 0, o.sw, o.sh, 0)], { ...t, easing: MORPH_EASE }),
+      ...(ghost ? [ghost.animate([{ opacity: 1 }, { opacity: 1, offset: .1 }, { opacity: 0, offset: .4 }, { opacity: 0 }], t)] : []),
+      ...before.map((el) => el.animate([{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(.985)" }], { ...t, easing: "cubic-bezier(.4, 0, .6, 1)" })),
+      sheet.animate([clip(o, o.r), clip(FULL(o), 0)], { ...t, easing: MORPH_EASE }),
+      sheet.animate([{ opacity: 0 }, { opacity: 0, offset: .3 }, { opacity: 1, offset: .78 }, { opacity: 1 }], t),
+    ], () => { before.forEach((el) => el.remove()); shell.remove(); sheet.classList.remove("nb-layer"); });
+    focus();
+  }
+
   async function showGrid() {
+    morph?.stop();
     const was = current;
     leave?.(); leave = null;
-    const page = stage.querySelector<HTMLElement>(".nb-page");
-    if (page) page.style.viewTransitionName = "nb-open";
     current = null;
     pane.classList.remove("editing");
-    await withTransition(async () => {
-      await renderGrid();
-      if (page) page.style.viewTransitionName = "";
-      const card = was && stage.querySelector<HTMLElement>(`.nb-card[data-id="${was.id}"]`);
-      if (card) card.style.viewTransitionName = "nb-open";
-    });
-    stage.querySelectorAll<HTMLElement>(".nb-card").forEach((c) => (c.style.viewTransitionName = ""));
-    (was && stage.querySelector<HTMLElement>(`.nb-card[data-id="${was.id}"]`))?.focus({ preventScroll: true });
+    const sheet = stage.querySelector<HTMLElement>(".nb-sheet");
+    const grid = await buildGrid();
+    if (current) return; // a page was opened meanwhile
+    if (!sheet || reducedMotion()) { stage.replaceChildren(grid); return; }
+    sheet.classList.add("nb-layer");
+    stage.prepend(grid);
+    const card = was ? grid.querySelector<HTMLElement>(`.nb-card[data-id="${was.id}"]`) : null;
+    card?.scrollIntoView({ block: "nearest" });
+    const s = stage.getBoundingClientRect();
+    const o = card ? { ...inStage(card.getBoundingClientRect()), r: 18 }
+      : { x: s.width / 2 - 60, y: s.height / 3, w: 120, h: 80, sw: s.width, sh: s.height, r: 18 }; // a deleted page just dissolves
+    const { shell, ghost } = shellFor(card);
+    if (!card) shell.classList.add("nb-morph-gone");
+    stage.insertBefore(shell, sheet);
+    if (card) card.style.visibility = "hidden";
+    const t = { duration: MORPH_CLOSE, fill: "both" as const };
+    play([
+      shell.animate([box(0, 0, o.sw, o.sh, 0), box(o.x, o.y, o.w, o.h, o.r)], { ...t, easing: MORPH_EASE }),
+      ...(card ? [] : [shell.animate([{ opacity: 1 }, { opacity: 1, offset: .4 }, { opacity: 0 }], t)]),
+      ...(ghost ? [ghost.animate([{ opacity: 0 }, { opacity: 0, offset: .5 }, { opacity: 1, offset: .85 }, { opacity: 1 }], t)] : []),
+      sheet.animate([clip(FULL(o), 0), clip(o, o.r)], { ...t, easing: MORPH_EASE }),
+      sheet.animate([{ opacity: 1 }, { opacity: 1, offset: .25 }, { opacity: 0, offset: .66 }, { opacity: 0 }], t),
+      grid.animate([{ opacity: 0, transform: "scale(.985)" }, { opacity: 0, transform: "scale(.985)", offset: .15 }, { opacity: 1, transform: "scale(1)" }], { ...t, easing: "cubic-bezier(.4, 0, .6, 1)" }),
+    ], () => { sheet.remove(); shell.remove(); if (card) card.style.visibility = ""; });
+    card?.focus({ preventScroll: true });
   }
 
   // ---------- one page, full size ----------
-  function openPage(d: DocRec, from: HTMLElement | null, fresh = false) {
-    leave?.();
-    if (from) from.style.viewTransitionName = "nb-open";
-    withTransition(() => { if (from) from.style.viewTransitionName = ""; editor(d, fresh); });
-  }
-  function editor(d: DocRec, fresh: boolean) {
+  function editor(d: DocRec, fresh: boolean): { sheet: HTMLElement; focus(): void } {
     current = d;
     pane.classList.add("editing");
     d.meta ??= {};
@@ -555,8 +639,8 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
       toolbar,
       body,
       h("footer", { class: "nb-foot" }, tagRow, h("span", { class: "grow" }), status, del));
-    stage.replaceChildren(h("div", { class: "nb-sheet" }, page));
-    if (fresh) { save(true); titleIn.focus(); } else body.focus({ preventScroll: true });
+    if (fresh) save(true);
+    return { sheet: h("div", { class: "nb-sheet" }, page), focus: () => (fresh ? titleIn : body).focus({ preventScroll: true }) };
   }
 
   await renderGrid();
