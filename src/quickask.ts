@@ -5,29 +5,11 @@ import { askQuick, md, plainText, currentAssistantCtx } from "./assistant";
 const SPARK = `<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 3.5c.6 3.9 2.6 5.9 6.5 6.5-3.9.6-5.9 2.6-6.5 6.5-.6-3.9-2.6-5.9-6.5-6.5 3.9-.6 5.9-2.6 6.5-6.5Z" fill="currentColor"/></svg>`;
 let current: { close(): void } | null = null;
 
-/** Screen position of a character offset in a textarea (mirror-element technique). */
-function caretRect(ta: HTMLTextAreaElement, pos: number) {
-  const cs = getComputedStyle(ta);
-  const m = document.createElement("div");
-  for (const p of ["boxSizing", "width", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "borderTopWidth", "borderRightWidth",
-    "borderBottomWidth", "borderLeftWidth", "fontFamily", "fontSize", "fontWeight", "fontStyle", "letterSpacing", "lineHeight", "textTransform",
-    "wordSpacing", "textIndent", "tabSize"] as const) (m.style as any)[p] = (cs as any)[p];
-  Object.assign(m.style, { position: "absolute", visibility: "hidden", whiteSpace: "pre-wrap", overflowWrap: "break-word", top: "0", left: "-9999px" });
-  m.textContent = ta.value.slice(0, pos);
-  const mark = document.createElement("span");
-  mark.textContent = "​";
-  m.append(mark);
-  document.body.append(m);
-  const r = ta.getBoundingClientRect();
-  const x = r.left + mark.offsetLeft - ta.scrollLeft, y = r.top + mark.offsetTop - ta.scrollTop;
-  const lh = parseFloat(cs.lineHeight) || 24;
-  m.remove();
-  return { x, y, h: lh };
-}
+/** Where the box sits and how focus returns: supplied by the editor. */
+export interface QuickAnchor { rect(): { x: number; y: number; h: number }; restore(): void }
 
-export function openQuickAsk(ta: HTMLTextAreaElement, page: () => Record<string, string>, onInsert: (text: string, at: number) => void) {
+export function openQuickAsk(anchor: QuickAnchor, page: () => Record<string, string>, onInsert: (text: string) => void) {
   current?.close();
-  const at = ta.selectionEnd ?? ta.value.length;
   const input = h("input", { class: "qa-input", placeholder: "Ask… (e.g. “for God so loved”)", "aria-label": "Quick question for the assistant", autocomplete: "off" }) as HTMLInputElement;
   const out = h("div", { class: "qa-out", hidden: true, "aria-live": "polite" });
   const status = h("div", { class: "qa-status", hidden: true }, h("span", { class: "ai-dots" }, h("i"), h("i"), h("i")), h("span", {}, "Thinking"));
@@ -38,7 +20,7 @@ export function openQuickAsk(ta: HTMLTextAreaElement, page: () => Record<string,
   document.body.append(box);
 
   const place = () => {
-    const c = caretRect(ta, at);
+    const c = anchor.rect();
     const w = Math.min(420, window.innerWidth - 24);
     box.style.width = `${w}px`;
     const left = Math.max(12, Math.min(window.innerWidth - w - 12, c.x - 18));
@@ -60,7 +42,7 @@ export function openQuickAsk(ta: HTMLTextAreaElement, page: () => Record<string,
     window.removeEventListener("resize", place);
     box.remove();
     if (current?.close === close) current = null;
-    if (refocus) { ta.focus({ preventScroll: true }); ta.setSelectionRange(at, at); }
+    if (refocus) anchor.restore();
   };
   const outside = (e: PointerEvent) => { if (!box.contains(e.target as Node)) close(false); };
   document.addEventListener("pointerdown", outside, true);
@@ -71,7 +53,7 @@ export function openQuickAsk(ta: HTMLTextAreaElement, page: () => Record<string,
     if (!answer) return;
     const text = plainText(answer);
     close(false);
-    onInsert(text, at);
+    onInsert(text);
   };
   insertBtn.onclick = insert;
 

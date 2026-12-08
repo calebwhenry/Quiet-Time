@@ -270,6 +270,18 @@ export async function askQuick(message: string, context: AssistantCtx & { notebo
   }
   return acc.trim();
 }
+/** A handful of topical tags for a notebook page (generated behind the scenes; nothing is kept server-side). */
+export async function suggestTags(title: string, body: string): Promise<string[]> {
+  const { data: s } = await sb.auth.getSession();
+  const res = await fetch(FN_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${s.session?.access_token ?? ""}`, apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY },
+    body: JSON.stringify({ mode: "tags", message: `Title: ${title || "(untitled)"}\n\n${body}`.slice(0, 12000) }),
+  });
+  if (!res.ok) throw new Error(`tags ${res.status}`);
+  const d = await res.json();
+  return Array.isArray(d.tags) ? d.tags.map((t: unknown) => String(t).toLowerCase().trim()).filter(Boolean).slice(0, 8) : [];
+}
 /** Markdown answer → plain note text. */
 export const plainText = (s: string) => s.replace(/\*\*([^*]+)\*\*/g, "$1").replace(/(^|[^*\w])\*([^*\n]+)\*/g, "$1$2").replace(/`([^`]+)`/g, "$1").replace(/^#{1,4}\s+/gm, "").trim();
 export function currentAssistantCtx() { return ctx; }

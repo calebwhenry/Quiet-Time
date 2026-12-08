@@ -26,7 +26,7 @@ export interface DocRec {
   tags: string[];
   note_ids: string[];
   /** Notebook pages: { speaker, heard_on (YYYY-MM-DD), source } */
-  meta?: { speaker?: string; heard_on?: string; source?: string };
+  meta?: { speaker?: string; heard_on?: string; source?: string; tag_hash?: string };
   revision: number;
   deleted: boolean;
   created_at: string;

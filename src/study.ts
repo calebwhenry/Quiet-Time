@@ -7,7 +7,9 @@ import { getVerses, allDocs, saveDoc, newDoc, type DocRec, type Plan } from "./s
 import { loadPlaces, linkedText, openMapOverlay, openMapDocked, eraForVerse } from "./places";
 import { loadChapter, tokenize, linksFor, diffMarks, wordNodes, layoutInterlinear, openWordCard, showDiffTip, hideDiffTip, loadFonts, type ILChapter } from "./interlinear";
 import { refsText } from "./notes";
-import { setAssistantContext } from "./assistant";
+import { setAssistantContext, suggestTags } from "./assistant";
+import { onSpace, onEnter, onTab, onBackspace } from "./bullets";
+import * as rt from "./richtext";
 import { openQuickAsk } from "./quickask";
 
 type Pane = "bible" | "notebook";
@@ -276,54 +278,114 @@ async function biblePane(plan: Plan | null, onClose: (() => void) | null, onPlac
 }
 
 // ---------------------------------------------------------------- Notebook
-const PAGE_KEY = "qt-nb-page";
 const NB_ICON = `<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M5 3.5h9.5a1.5 1.5 0 0 1 1.5 1.5v11a1.5 1.5 0 0 1-1.5 1.5H5zM5 3.5v13M8 7h5M8 10h5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const BACK = `<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M12 4.5 6.5 10l5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const hashText = (s: string) => { let x = 0; for (let i = 0; i < s.length; i++) x = (x * 31 + s.charCodeAt(i)) | 0; return String(x); };
+const withTransition = (fn: () => void) => {
+  const vt = (document as any).startViewTransition;
+  if (!vt || matchMedia("(prefers-reduced-motion: reduce)").matches) { fn(); return Promise.resolve(); }
+  return (document as any).startViewTransition(fn).finished.catch(() => {});
+};
 
 async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => void) | null): Promise<HTMLElement> {
-  const list = h("div", { class: "nb-list" });
-  const search = h("input", { type: "search", class: "nb-search", placeholder: "Search pages…", "aria-label": "Search notebook" });
-  const sheet = h("div", { class: "nb-sheet" });
-  const side = h("aside", { class: "nb-side" },
-    h("button", { class: "primary nb-new", type: "button", onclick: () => open(newDoc("notebook", { meta: { heard_on: today() } }), true) }, "+ New page"),
-    search, list);
-  const pagesBtn = h("button", { class: "ghost small nb-pages-btn", type: "button", "aria-expanded": "false", onclick: () => toggleSide() }, h("span", { html: NB_ICON }), "Pages");
+  const stage = h("div", { class: "nb-stage" });
+  const search = h("input", { type: "search", class: "nb-search", placeholder: "Search pages…", "aria-label": "Search notebook" }) as HTMLInputElement;
+  const backBtn = h("button", { class: "ghost small nb-back", type: "button", onclick: () => showGrid() }, h("span", { html: BACK }), "All pages");
+  const newBtn = h("button", { class: "small nb-new", type: "button", onclick: () => openPage(newDoc("notebook", { meta: { heard_on: today() } }), null, true) }, "+ New page");
   const pane = h("section", { class: "study-pane notebook-pane", "data-pane": "notebook", "aria-label": "Notebook" },
     h("header", { class: "pane-bar" },
-      h("span", { class: "pane-name" }, "Notebook"), pagesBtn, h("span", { class: "grow" }),
+      h("span", { class: "pane-name" }, "Notebook"), backBtn, h("span", { class: "grow" }), search, newBtn,
       onClose ? h("button", { class: "ghost small pane-x", type: "button", "aria-label": "Close the notebook", title: "Close", onclick: onClose }, "×") : null),
-    h("div", { class: "nb-body" }, side, sheet));
-
+    stage);
   let current: DocRec | null = null;
-  const toggleSide = (force?: boolean) => {
-    const on = force ?? !pane.classList.contains("side-open");
-    pane.classList.toggle("side-open", on);
-    pagesBtn.setAttribute("aria-expanded", String(on));
-  };
-  search.addEventListener("input", () => renderList());
-  sheet.addEventListener("pointerdown", () => { if (pane.classList.contains("side-open")) toggleSide(false); });
+  let leave: (() => void) | null = null; // flushes the open page before leaving it
+  search.addEventListener("input", () => renderGrid());
 
-  async function renderList() {
-    const q = search.value.trim().toLowerCase();
-    const pages = (await allDocs("notebook"))
-      .filter((d) => !q || `${d.title} ${d.body} ${d.meta?.speaker ?? ""} ${d.tags.join(" ")}`.toLowerCase().includes(q))
-      .sort((a, b) => (b.meta?.heard_on ?? b.created_at).localeCompare(a.meta?.heard_on ?? a.created_at) || b.updated_at.localeCompare(a.updated_at));
-    list.replaceChildren(...pages.map((d) => h("button", { class: `nb-item${d.id === current?.id ? " on" : ""}`, type: "button", onclick: () => { open(d); toggleSide(false); } },
-      h("span", { class: "nb-item-t" }, d.title || "Untitled"),
-      h("span", { class: "nb-item-m" }, [d.meta?.speaker, d.meta?.heard_on ? fmtDate(d.meta.heard_on, { month: "short", day: "numeric", year: "numeric" }) : ""].filter(Boolean).join(" · ") || "No details yet"))));
-    if (!pages.length) list.append(h("p", { class: "muted small nb-none" }, q ? "No pages match." : "Your notebook is empty."));
+  // ---------- tags, generated behind the scenes ----------
+  const tagTimers = new Map<string, number>();
+  const tagging = new Set<string>();
+  function scheduleTags(d: DocRec, now = false, onDone?: () => void) {
+    clearTimeout(tagTimers.get(d.id));
+    const run = async () => {
+      const text = rt.stripMd(d.body).trim();
+      const hash = hashText(`${d.title}\n${text}`);
+      if (text.length < 60 || d.meta?.tag_hash === hash || tagging.has(d.id)) return;
+      tagging.add(d.id);
+      try {
+        const tags = await suggestTags(d.title, text);
+        if (tags.length) { d.tags = tags; d.meta = { ...(d.meta ?? {}), tag_hash: hash }; await saveDoc(d); onDone?.(); if (!current) renderGrid(); }
+      } catch { /* offline or not set up: try again after the next edit */ } finally { tagging.delete(d.id); }
+    };
+    if (now) run(); else tagTimers.set(d.id, window.setTimeout(run, 15000));
   }
 
-  function open(d: DocRec, fresh = false) {
+  // ---------- the pages ----------
+  const sortPages = (a: DocRec, b: DocRec) => (b.meta?.heard_on ?? b.created_at).localeCompare(a.meta?.heard_on ?? a.created_at) || b.updated_at.localeCompare(a.updated_at);
+  async function renderGrid() {
+    if (current) return;
+    const q = search.value.trim().toLowerCase();
+    const pages = (await allDocs("notebook")).filter((d) => !q || `${d.title} ${rt.stripMd(d.body)} ${d.meta?.speaker ?? ""} ${d.tags.join(" ")}`.toLowerCase().includes(q)).sort(sortPages);
+    if (current) return;
+    if (!pages.length && !q) {
+      stage.replaceChildren(h("div", { class: "nb-empty" },
+        h("span", { class: "nb-empty-ic", html: NB_ICON }),
+        h("p", { class: "nb-empty-h" }, "A notebook for the sermons you hear"),
+        h("p", { class: "muted" }, "A page for each message: the speaker, the main points and what you want to carry with you."),
+        h("button", { class: "primary", type: "button", onclick: () => newBtn.click() }, "+ Start a page")));
+      return;
+    }
+    const grid = h("div", { class: "nb-grid" }, ...pages.map((d) => {
+      const card = h("button", { class: "nb-card", type: "button", "data-id": d.id, onclick: () => openPage(d, card) },
+        h("span", { class: "nb-card-t" }, d.title || "Untitled"),
+        h("span", { class: "nb-card-m" }, [d.meta?.speaker, d.meta?.heard_on ? fmtDate(d.meta.heard_on, { month: "short", day: "numeric", year: "numeric" }) : ""].filter(Boolean).join(" · ") || " "),
+        h("span", { class: "nb-card-x" }, rt.stripMd(d.body.slice(0, 900)).trim() || "Empty page"),
+        d.tags.length ? h("span", { class: "nb-card-tags" }, ...d.tags.slice(0, 3).map((t) => h("span", { class: "nb-tag" }, t))) : null);
+      return card;
+    }));
+    if (!pages.length) grid.append(h("p", { class: "muted nb-none" }, "No pages match."));
+    stage.replaceChildren(h("div", { class: "nb-grid-wrap" }, grid));
+  }
+  async function showGrid() {
+    const was = current;
+    leave?.(); leave = null;
+    const page = stage.querySelector<HTMLElement>(".nb-page");
+    if (page) page.style.viewTransitionName = "nb-open";
+    current = null;
+    pane.classList.remove("editing");
+    await withTransition(async () => {
+      await renderGrid();
+      if (page) page.style.viewTransitionName = "";
+      const card = was && stage.querySelector<HTMLElement>(`.nb-card[data-id="${was.id}"]`);
+      if (card) card.style.viewTransitionName = "nb-open";
+    });
+    stage.querySelectorAll<HTMLElement>(".nb-card").forEach((c) => (c.style.viewTransitionName = ""));
+    (was && stage.querySelector<HTMLElement>(`.nb-card[data-id="${was.id}"]`))?.focus({ preventScroll: true });
+  }
+
+  // ---------- one page, full size ----------
+  function openPage(d: DocRec, from: HTMLElement | null, fresh = false) {
+    leave?.();
+    if (from) from.style.viewTransitionName = "nb-open";
+    withTransition(() => { if (from) from.style.viewTransitionName = ""; editor(d, fresh); });
+  }
+  function editor(d: DocRec, fresh: boolean) {
     current = d;
-    localStorage.setItem(PAGE_KEY, d.id);
+    pane.classList.add("editing");
     d.meta ??= {};
     let timer: number | undefined;
     const status = h("span", { class: "nb-status", "aria-live": "polite" });
+    const tagRow = h("div", { class: "nb-tags", title: "Tags are added automatically from what you write" });
+    const paintTags = () => tagRow.replaceChildren(...(d.tags.length ? [h("span", { class: "nb-tags-l" }, "Tags"), ...d.tags.map((t) => h("span", { class: "nb-tag" }, t))] : []));
+    paintTags();
     const save = (now = false) => {
       clearTimeout(timer);
       status.textContent = "Saving…";
-      const run = async () => { await saveDoc(d); status.textContent = "Saved"; renderList(); };
+      // Scripture mentioned in the page is recorded with it (for search and the assistant).
+      const seen = new Set<string>();
+      d.refs = findRefs(d.body).flatMap((x) => x.refs).filter((r) => { const k = `${r.s}-${r.e}`; return !seen.has(k) && !!seen.add(k); }).slice(0, 30);
+      const run = async () => { await saveDoc(d); status.textContent = "Saved"; };
       if (now) run(); else timer = window.setTimeout(run, 600);
+      scheduleTags(d, false, paintTags);
     };
     const input = (cls: string, attrs: Record<string, any>, get: () => string, set: (v: string) => void) => {
       const el = h("input", { class: cls, ...attrs, value: get() });
@@ -333,15 +395,8 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
     };
     const titleIn = input("nb-title", { placeholder: "Sermon title", "aria-label": "Title" }, () => d.title, (v) => (d.title = v));
     const speaker = input("nb-meta-in", { placeholder: "Speaker", "aria-label": "Speaker" }, () => d.meta!.speaker ?? "", (v) => (d.meta!.speaker = v));
-    const where = input("nb-meta-in", { placeholder: "Church, conference or podcast", "aria-label": "Where" }, () => d.meta!.source ?? "", (v) => (d.meta!.source = v));
     const date = input("nb-meta-in nb-date", { type: "date", "aria-label": "Date heard" }, () => d.meta!.heard_on ?? "", (v) => (d.meta!.heard_on = v));
-    const refMsg = h("small", { class: "nb-ref-msg" });
-    const refs = input("nb-meta-in nb-refs", { placeholder: "Scripture, e.g. Romans 8:28-39; Gen 50:20", "aria-label": "Scripture references", spellcheck: false, autocapitalize: "off" },
-      () => refsText(d.refs), (v) => { const p: Ref[] | null = v.trim() ? parseRefs(v) : []; if (p) { d.refs = p; refMsg.textContent = ""; } else refMsg.textContent = "Can’t read that reference yet."; });
-    refs.addEventListener("blur", () => { refs.value = refsText(d.refs); refMsg.textContent = ""; });
-    const tags = input("nb-meta-in", { placeholder: "Tags (grace, prayer)", "aria-label": "Tags", autocapitalize: "off" }, () => d.tags.join(", "),
-      (v) => (d.tags = v.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean)));
-    // Follow references: the one just typed (after a short pause) or the one the caret is placed in.
+    // Follow references: the one just typed or the one the caret is placed in.
     let lastRef = "", followT: number | undefined;
     const follow = (r: Ref | undefined, force = false) => {
       if (!r || !onRef) return;
@@ -350,82 +405,163 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
       lastRef = k; onRef(r);
     };
     const refAtCaret = (typing: boolean) => {
-      const t = body.value, at = body.selectionStart ?? 0;
-      const hit = findRefs(t).find((x) => x.start <= at && at <= x.end + (typing ? 2 : 0) && !/\n/.test(t.slice(x.end, at)));
-      return hit?.refs[0];
+      const t = plain, at = caret();
+      return findRefs(t).find((x) => x.start <= at && at <= x.end + (typing ? 2 : 0) && !/\n/.test(t.slice(x.end, at)))?.refs[0];
     };
-    const body = h("textarea", { class: "nb-text", placeholder: "Main points, scriptures, quotes, questions, what to apply…", "aria-label": "Notes" }) as HTMLTextAreaElement;
-    body.value = d.body;
-    const grow = () => { body.style.height = "auto"; body.style.height = `${Math.max(body.scrollHeight, 360)}px`; };
+    // The page body: a small rich-text editor (bold, italic, underline, headings, bullets).
+    const body = h("div", { class: "nb-text", contenteditable: "true", role: "textbox", "aria-multiline": "true", "aria-label": "Notes",
+      spellcheck: "true", "data-ph": "Main points, scriptures, quotes, questions, what to apply…  Type “- ” for a bullet, “# ” for a heading." });
+    rt.render(body, rt.parseMd(d.body));
+    try { document.execCommand("defaultParagraphSeparator", false, "div"); } catch { /* older Safari */ }
+    let plain = rt.stripMd(d.body);
+    const paintEmpty = () => body.classList.toggle("is-empty", !plain && rt.kindAt(body) === "p" && body.childNodes.length <= 1);
+    paintEmpty();
+    const caret = () => rt.getSel(body)?.e ?? plain.length;
+    const sync = () => { const { lines } = rt.scan(body); d.body = rt.toMd(lines); plain = rt.plainOf(lines); paintEmpty(); paintTools(); };
+    const tidy = () => {
+      if (!rt.needsTidy(body)) return;
+      const sel = rt.getSel(body);
+      rt.render(body, rt.scan(body).lines);
+      if (sel && document.activeElement === body) rt.setSel(body, sel.s, sel.e);
+    };
+    /** Apply a bullets.ts edit (offsets in the plain text) through the browser, so undo still works. */
+    const apply = (ed: { from: number; to: number; text: string; caret: number }) => {
+      rt.setSel(body, ed.from, ed.to);
+      if (ed.text.startsWith("\n")) {
+        if (ed.from !== ed.to) document.execCommand("delete");
+        document.execCommand("insertParagraph");
+        if (ed.text.length > 1) document.execCommand("insertText", false, ed.text.slice(1));
+      } else if (ed.text) document.execCommand("insertText", false, ed.text);
+      else if (ed.from !== ed.to) document.execCommand("delete");
+      tidy();
+      rt.setSel(body, ed.caret);
+      sync(); save();
+    };
     body.addEventListener("input", (e) => {
-      stripDeadKey(body, e); d.body = body.value; grow(); save();
+      const ie = e as InputEvent;
+      if (ie.isComposing) return;
+      tidy();
+      sync();
+      const at = caret();
+      // "- " starts a bullet; "# " and "## " at the start of a line make a heading.
+      if (ie.inputType === "insertText" && ie.data === " ") {
+        const ed = onSpace(plain, at);
+        if (ed) { apply(ed); return; }
+        const ls = plain.lastIndexOf("\n", at - 1) + 1, lead = plain.slice(ls, at);
+        if (lead === "# " || lead === "## ") {
+          rt.setSel(body, ls, at); document.execCommand("delete");
+          rt.setKind(body, lead === "# " ? "h1" : "h2");
+          return;
+        }
+      }
+      save();
       if (!onRef) return;
       clearTimeout(followT);
-      // A space, Enter or punctuation right after a reference finishes it: go there at once.
-      const t = body.value, at = body.selectionStart ?? 0;
-      if (/[\s.,;:!?)\]]/.test(t[at - 1] ?? "")) {
-        const hit = findRefs(t).find((x) => x.end <= at - 1 && /^[.,;:!?)\]]*$/.test(t.slice(x.end, at - 1)));
+      if (/[\s.,;:!?)\]]/.test(plain[at - 1] ?? "")) {
+        const hit = findRefs(plain).find((x) => x.end <= at - 1 && /^[.,;:!?)\]]*$/.test(plain.slice(x.end, at - 1)));
         if (hit) { follow(hit.refs[0]); return; }
       }
       followT = window.setTimeout(() => follow(refAtCaret(true)), 450);
     });
-    body.addEventListener("click", () => follow(refAtCaret(false), true));
-    // Tab: a quick question for the assistant; its answer can drop straight into the page.
-    body.addEventListener("keydown", (e) => {
-      if (e.key !== "Tab" || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+    body.addEventListener("paste", (e) => {
       e.preventDefault();
-      openQuickAsk(body, () => ({ title: d.title, speaker: d.meta?.speaker ?? "", refs: refsText(d.refs), before: body.value.slice(0, body.selectionStart ?? 0) }),
-        (text, at) => {
-          const v = body.value;
-          const pre = at > 0 && !/\s$/.test(v.slice(0, at)) ? (text.includes("\n") ? "\n" : " ") : "";
-          const post = at < v.length && !/^\s/.test(v.slice(at)) ? " " : "";
-          body.focus({ preventScroll: true });
-          body.setSelectionRange(at, at);
-          // insertText keeps the browser's undo history (⌘Z removes the inserted answer).
-          if (!document.execCommand("insertText", false, pre + text + post)) {
-            body.setRangeText(pre + text + post, at, at, "end");
-            body.dispatchEvent(new Event("input", { bubbles: true }));
-          }
-        });
+      const t = e.clipboardData?.getData("text/plain") ?? "";
+      if (t) document.execCommand("insertText", false, t.replace(/\r\n?/g, "\n"));
     });
+    body.addEventListener("drop", (e) => e.preventDefault());
+    body.addEventListener("click", () => follow(refAtCaret(false), true));
     body.addEventListener("keyup", (e) => { if (/^(Arrow|Home|End|Page)/.test(e.key)) follow(refAtCaret(false)); });
-    refs.addEventListener("input", () => {
-      if (!onRef) return;
-      clearTimeout(followT);
-      if (/[\s,;]$/.test(refs.value)) follow(d.refs[d.refs.length - 1]);
-      else followT = window.setTimeout(() => follow(d.refs[d.refs.length - 1]), 450);
+    document.addEventListener("selectionchange", () => { if (document.activeElement === body) paintTools(); });
+
+    // Formatting: a quiet bar above the page, plus ⌘B / ⌘I / ⌘U and ⌘⌥1 / ⌘⌥2 for headings.
+    const fmt = (cmd: "bold" | "italic" | "underline") => { body.focus({ preventScroll: true }); document.execCommand(cmd); tidy(); sync(); save(); };
+    const heading = (k: "toggle-h1" | "toggle-h2") => { body.focus({ preventScroll: true }); rt.setKind(body, k); };
+    const tool = (label: string, title: string, run: () => void, cls = "") => {
+      const b = h("button", { class: `nb-tool ${cls}`, type: "button", title, "aria-label": title, "aria-pressed": "false", tabindex: "-1" }, label);
+      b.addEventListener("pointerdown", (e) => e.preventDefault()); // keep the text selection
+      b.addEventListener("click", run);
+      return b;
+    };
+    const tools = {
+      bold: tool("B", "Bold (⌘B)", () => fmt("bold"), "t-b"),
+      italic: tool("I", "Italic (⌘I)", () => fmt("italic"), "t-i"),
+      underline: tool("U", "Underline (⌘U)", () => fmt("underline"), "t-u"),
+      h1: tool("H1", "Heading (⌘⌥1)", () => heading("toggle-h1"), "t-h"),
+      h2: tool("H2", "Subheading (⌘⌥2)", () => heading("toggle-h2"), "t-h"),
+    };
+    const toolbar = h("div", { class: "nb-tools", role: "toolbar", "aria-label": "Formatting" },
+      tools.bold, tools.italic, tools.underline, h("span", { class: "nb-tools-sep" }), tools.h1, tools.h2);
+    function paintTools() {
+      if (document.activeElement !== body) return;
+      const k = rt.kindAt(body);
+      for (const c of ["bold", "italic", "underline"] as const) tools[c].setAttribute("aria-pressed", String(k === "p" || c !== "bold" ? document.queryCommandState(c) : false));
+      tools.h1.setAttribute("aria-pressed", String(k === "h1"));
+      tools.h2.setAttribute("aria-pressed", String(k === "h2"));
+    }
+
+    const quickAsk = () => {
+      const at = caret();
+      openQuickAsk({
+        rect: () => {
+          const r = rt.rangeAt(body, at);
+          let b = r.getBoundingClientRect();
+          if (!b.height) b = (r.startContainer.nodeType === 1 ? r.startContainer as Element : r.startContainer.parentElement!).getBoundingClientRect();
+          return { x: b.left, y: b.top, h: b.height || 24 };
+        },
+        restore: () => { body.focus({ preventScroll: true }); rt.setSel(body, at); },
+      }, () => ({ title: d.title, speaker: d.meta?.speaker ?? "", refs: refsText(d.refs), before: plain.slice(0, at) }),
+      (text) => {
+        const pre = at > 0 && !/\s$/.test(plain.slice(0, at)) ? (text.includes("\n") ? "\n" : " ") : "";
+        const post = at < plain.length && !/^\s/.test(plain.slice(at)) ? " " : "";
+        body.focus({ preventScroll: true });
+        rt.setSel(body, at);
+        document.execCommand("insertText", false, pre + text + post);
+      });
+    };
+    body.addEventListener("keydown", (e) => {
+      if (e.isComposing) return;
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && e.altKey && (e.code === "Digit1" || e.code === "Digit2")) { e.preventDefault(); heading(e.code === "Digit1" ? "toggle-h1" : "toggle-h2"); return; }
+      if (mod && e.altKey && e.code === "Digit0") { e.preventDefault(); body.focus(); rt.setKind(body, "p"); return; }
+      if (mod && !e.altKey && /^[biu]$/i.test(e.key)) { e.preventDefault(); fmt(({ b: "bold", i: "italic", u: "underline" } as const)[e.key.toLowerCase() as "b" | "i" | "u"]); return; }
+      if (mod && (e.key === "j" || e.key === "J")) { e.preventDefault(); quickAsk(); return; }
+      if (e.altKey) return;
+      const sel = rt.getSel(body); if (!sel) return;
+      let ed = null;
+      if (e.key === "Tab" && !mod) {
+        // Tab nests a bullet; anywhere else it opens a quick question for the assistant.
+        ed = onTab(plain, sel.s, e.shiftKey);
+        if (!ed) { e.preventDefault(); if (!e.shiftKey) quickAsk(); return; }
+      } else if (e.key === "Enter" && !e.shiftKey && !mod) {
+        ed = onEnter(plain, sel.s, sel.e);
+        // Enter at the end of a heading starts an ordinary line, not another heading.
+        if (!ed && sel.s === sel.e && rt.kindAt(body) !== "p" && (plain[sel.s] ?? "\n") === "\n") {
+          e.preventDefault(); document.execCommand("insertParagraph"); rt.setKind(body, "p"); return;
+        }
+      } else if (e.key === "Backspace" && !mod) ed = onBackspace(plain, sel.s, sel.e);
+      if (ed) { e.preventDefault(); apply(ed); }
     });
-    refs.addEventListener("keydown", (e) => { if (e.key === "Enter" && onRef) { e.preventDefault(); follow(d.refs[d.refs.length - 1], true); } });
     body.addEventListener("blur", () => { if (timer) save(true); });
     const del = h("button", { class: "ghost small danger", type: "button", onclick: async () => {
       if (!confirm(`Delete “${d.title || "Untitled"}”?`)) return;
-      d.deleted = true; await saveDoc(d); current = null; localStorage.removeItem(PAGE_KEY);
-      await renderList(); const first = (await allDocs("notebook"))[0]; if (first) open(first); else empty();
+      clearTimeout(timer); clearTimeout(tagTimers.get(d.id));
+      d.deleted = true; await saveDoc(d); leave = null; showGrid();
     } }, "Delete page");
-    sheet.replaceChildren(h("article", { class: "nb-page" },
+    leave = () => { if (timer) save(true); scheduleTags(d, true); };
+    const page = h("article", { class: "nb-page" },
       titleIn,
-      h("div", { class: "nb-meta" }, speaker, date, where),
-      h("div", { class: "nb-meta" }, refs, tags), refMsg,
+      h("div", { class: "nb-meta" }, speaker, date),
       h("div", { class: "nb-rule" }),
+      toolbar,
       body,
-      h("footer", { class: "nb-foot" }, status, h("span", { class: "grow" }), del)));
-    requestAnimationFrame(grow);
-    renderList();
-    if (fresh) { save(true); titleIn.focus(); }
-  }
-  function empty() {
-    sheet.replaceChildren(h("div", { class: "nb-empty" },
-      h("span", { class: "nb-empty-ic", html: NB_ICON }),
-      h("p", { class: "nb-empty-h" }, "A notebook for the sermons you hear"),
-      h("p", { class: "muted" }, "Full pages for the speaker, the passage, the main points and what you want to carry with you."),
-      h("button", { class: "primary", type: "button", onclick: () => open(newDoc("notebook", { meta: { heard_on: today() } }), true) }, "+ Start a page")));
+      h("footer", { class: "nb-foot" }, tagRow, h("span", { class: "grow" }), status, del));
+    stage.replaceChildren(h("div", { class: "nb-sheet" }, page));
+    if (fresh) { save(true); titleIn.focus(); } else body.focus({ preventScroll: true });
   }
 
-  const pages = await allDocs("notebook");
-  const last = pages.find((d) => d.id === localStorage.getItem(PAGE_KEY))
-    ?? [...pages].sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0];
-  if (last) open(last); else { empty(); renderList(); }
-  window.addEventListener("qt-docs-changed", () => renderList());
+  await renderGrid();
+  window.addEventListener("qt-docs-changed", () => renderGrid());
+  window.addEventListener("hashchange", () => leave?.(), { once: true });
   return pane;
 }
 

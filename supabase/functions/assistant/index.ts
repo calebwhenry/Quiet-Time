@@ -262,6 +262,36 @@ async function* sseEvents(res: Response) {
   }
 }
 
+// Notebook tags: a cheap model reads one page and suggests a few topical tags for finding it again.
+const TAG_MODEL = Deno.env.get("ASSISTANT_TAG_MODEL") ?? "claude-haiku-5-5";
+async function tagsFor(sb: SupabaseClient, key: string, page: string) {
+  if (!page) return json({ error: "Bad request" }, 400);
+  const { data: usage } = await sb.from("ai_usage").select("usd").eq("day", today()).maybeSingle();
+  if (usage && Number(usage.usd) >= DAILY_USD) return json({ error: "Daily budget used." }, 429);
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({
+      model: TAG_MODEL, max_tokens: 200,
+      system: "You tag a Christian's sermon-notes page so he can find it later. Reply with ONLY a JSON array of 3 to 8 short lowercase tags " +
+        "(1-3 words each), most useful first: the main themes and doctrines, key people, and the Bible books most discussed. " +
+        "No generic tags like \"sermon\", \"notes\", \"church\" or \"bible\".",
+      messages: [{ role: "user", content: page.slice(0, 8000) }],
+    }),
+  });
+  if (!res.ok) return json({ error: `Tagging failed (${res.status}).` }, 502);
+  const d = await res.json();
+  const text = (d.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("");
+  let tags: string[] = [];
+  try { tags = JSON.parse(text.match(/\[[\s\S]*\]/)?.[0] ?? "[]"); } catch { /* leave empty */ }
+  tags = [...new Set(tags.map((t) => String(t).toLowerCase().trim().slice(0, 32)).filter(Boolean))].slice(0, 8);
+  const p = PRICES[TAG_MODEL] ?? PRICES["claude-haiku-5-5"];
+  const u = d.usage ?? {};
+  const usd = ((u.input_tokens ?? 0) * p[0] + (u.output_tokens ?? 0) * p[1]) / 1e6;
+  await sb.rpc("ai_add_usage", { p_in: u.input_tokens ?? 0, p_out: u.output_tokens ?? 0, p_cr: 0, p_cw: 0, p_usd: usd });
+  return json({ tags });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
@@ -277,6 +307,7 @@ Deno.serve(async (req) => {
   const thread = String(body.thread_id ?? "");
   const message = String(body.message ?? "").trim().slice(0, 8000);
   const ctx: Ctx = body.context ?? {};
+  if (body.mode === "tags") return tagsFor(sb, key, message);
   // Quick mode: one-off, concise, nothing saved to the conversation history.
   const quick = body.mode === "quick";
   if ((!quick && !/^[0-9a-f-]{36}$/.test(thread)) || !message) return json({ error: "Bad request" }, 400);

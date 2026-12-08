@@ -124,3 +124,30 @@ export function parseRefs(input: string): Ref[] | null {
 }
 
 export const overlaps = (a: Ref, b: Ref) => a.s <= b.e && b.s <= a.e;
+
+export interface RefHit { start: number; end: number; refs: Ref[] }
+// "Romans 8:28", "1 Cor 13:4-7", "Ps. 23", "Song of Songs 2:1-4", "John 3:16–18". The book must start with a capital
+// letter or a number so ordinary words ("is 3") are not mistaken for books.
+const REF_IN_TEXT = /(?:^|[^\w])((?:[1-3]\s?)?[A-Z][a-z]+\.?(?:\s(?:of\s)?(?:Songs|Solomon))?\s+\d{1,3}(?::\d{1,3}(?:\s?[-–]\s?\d{1,3}(?::\d{1,3})?)?)?(?:\s?[-–]\s?\d{1,3}(?!:))?)(?![\d:])/g;
+/** Scripture references written in ordinary text, with their positions. */
+export function findRefs(text: string): RefHit[] {
+  const out: RefHit[] = [];
+  const re = new RegExp(REF_IN_TEXT.source, "g");
+  for (let m: RegExpExecArray | null; (m = re.exec(text)); ) {
+    const raw = m[1];
+    const clean = raw.replace(/\.(?=\s)/, "");
+    let refs = parseRefs(clean);
+    // One-chapter books (Jude 9, Obadiah 2): the number is a verse.
+    const one = /^(.*?)\s+(\d{1,3})(?:\s?[-–]\s?(\d{1,3}))?$/.exec(clean);
+    if (one && !clean.includes(":")) {
+      const r = parseRefs(`${one[1]} 1:${one[2]}${one[3] ? "-" + one[3] : ""}`);
+      if (r && CHAPTERS[splitId(r[0].s).b - 1].length === 1) refs = r;
+    }
+    // Not a reference ("See 1" in "See 1 Corinthians 1:1"): look again one character later, so the
+    // number that belongs to the next book isn't swallowed.
+    if (!refs) { re.lastIndex = m.index + 1; continue; }
+    const start = m.index + m[0].length - raw.length;
+    out.push({ start, end: start + raw.length, refs });
+  }
+  return out;
+}
