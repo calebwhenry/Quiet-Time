@@ -23,7 +23,8 @@ const VOCAB = "Sermon. Scripture readings, e.g. Genesis, Deuteronomy, Habakkuk, 
 
 function transcriber() {
   const groq = Deno.env.get("GROQ_API_KEY"), openai = Deno.env.get("OPENAI_API_KEY");
-  if (groq) return { url: "https://api.groq.com/openai/v1/audio/transcriptions", key: groq, model: Deno.env.get("SERMON_STT_MODEL") ?? "whisper-large-v3", usdPerHour: 0.111 };
+  // Groq's free tier costs nothing; set GROQ_USD_PER_HOUR (e.g. 0.111) if you move to a paid plan.
+  if (groq) return { url: "https://api.groq.com/openai/v1/audio/transcriptions", key: groq, model: Deno.env.get("SERMON_STT_MODEL") ?? "whisper-large-v3", usdPerHour: Number(Deno.env.get("GROQ_USD_PER_HOUR") ?? "0") };
   if (openai) return { url: "https://api.openai.com/v1/audio/transcriptions", key: openai, model: "whisper-1", usdPerHour: 0.36 };
   return null;
 }
@@ -70,7 +71,7 @@ async function transcribe(sb: SupabaseClient, recId: string, idx: number) {
   const text = timed.length ? timed.map((s) => s[2]).join(" ") : String(d.text ?? "").trim();
   await sb.from("recording_segments").update({ status: "done", text, timed, error: null }).eq("recording_id", recId).eq("idx", idx);
   const usd = (Number(seg.dur_s) / 3600) * stt.usdPerHour;
-  await sb.rpc("ai_add_usage", { p_in: 0, p_out: 0, p_cr: 0, p_cw: 0, p_usd: usd });
+  if (usd > 0) await sb.rpc("ai_add_usage", { p_in: 0, p_out: 0, p_cr: 0, p_cw: 0, p_usd: usd });
   return json({ ok: true, chars: text.length });
 }
 
