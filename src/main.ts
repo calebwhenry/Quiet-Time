@@ -11,6 +11,8 @@ import { studyPage } from "./study";
 import { notesPage, sermonsPage, planPage, settingsPage } from "./pages";
 import { dashboard, loginPage, topbar } from "./home";
 import { mountAssistant, setAssistantContext } from "./assistant";
+import { mountRecordingIndicator } from "./recordingUi";
+import { initRecordings } from "./recorder";
 import { h } from "./ui";
 import { startActivity } from "./activity";
 
@@ -48,6 +50,8 @@ async function start() {
   await initStore();
   startActivity();
   mountAssistant();
+  mountRecordingIndicator();
+  initRecordings();
   plan = await loadPlan();
   pullDocs("notes").catch(() => {});
   pullDocs("sermons").catch(() => {});

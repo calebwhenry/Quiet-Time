@@ -10,6 +10,8 @@ import { refsText } from "./notes";
 import { setAssistantContext, suggestTags } from "./assistant";
 import { onSpace, onEnter, onTab, onBackspace } from "./bullets";
 import * as rt from "./richtext";
+import * as R from "./recorder";
+import { recordControl, recordingsSection } from "./recordingUi";
 import { openQuickAsk } from "./quickask";
 
 type Pane = "bible" | "notebook";
@@ -292,12 +294,19 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
   const search = h("input", { type: "search", class: "nb-search", placeholder: "Search pages…", "aria-label": "Search notebook" }) as HTMLInputElement;
   const backBtn = h("button", { class: "ghost small nb-back", type: "button", onclick: () => showGrid() }, h("span", { html: BACK }), "All pages");
   const newBtn = h("button", { class: "small nb-new", type: "button", onclick: () => openPage(newDoc("notebook", { meta: { heard_on: today() } }), newBtn, true) }, "+ New page");
+  let current: DocRec | null = null;
+  // Recording a sermon while taking notes (see recorder.ts / recordingUi.ts).
+  const recCtl = recordControl(() => current, async () => { if (current) await saveDoc(current); });
+  R.setPageContext(async (docId) => {
+    const doc = (await allDocs("notebook")).find((x) => x.id === docId);
+    return doc ? { title: doc.title, speaker: doc.meta?.speaker ?? "", notes: rt.stripMd(doc.body) } : null;
+  });
+  R.initRecordings();
   const pane = h("section", { class: "study-pane notebook-pane", "data-pane": "notebook", "aria-label": "Notebook" },
     h("header", { class: "pane-bar" },
-      h("span", { class: "pane-name" }, "Notebook"), backBtn, h("span", { class: "grow" }), search, newBtn,
+      h("span", { class: "pane-name" }, "Notebook"), backBtn, h("span", { class: "grow" }), recCtl.el, search, newBtn,
       onClose ? h("button", { class: "ghost small pane-x", type: "button", "aria-label": "Close the notebook", title: "Close", onclick: onClose }, "×") : null),
     stage);
-  let current: DocRec | null = null;
   let leave: (() => void) | null = null; // flushes the open page before leaving it
   search.addEventListener("input", () => renderGrid());
 
@@ -334,7 +343,7 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
       return empty;
     }
     const grid = h("div", { class: "nb-grid" }, ...pages.map((d) => {
-      const card = h("button", { class: "nb-card", type: "button", "data-id": d.id, onclick: () => openPage(d, card) },
+      const card = h("button", { class: `nb-card${R.liveRecording()?.docId === d.id ? " is-recording" : ""}`, type: "button", "data-id": d.id, onclick: () => openPage(d, card) },
         h("span", { class: "nb-card-t" }, d.title || "Untitled"),
         h("span", { class: "nb-card-m" }, [d.meta?.speaker, d.meta?.heard_on ? fmtDate(d.meta.heard_on, { month: "short", day: "numeric", year: "numeric" }) : ""].filter(Boolean).join(" · ") || " "),
         h("span", { class: "nb-card-x" }, rt.stripMd(d.body.slice(0, 900)).trim() || "Empty page"),
@@ -495,13 +504,33 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
     // The page body: a small rich-text editor (bold, italic, underline, headings, bullets).
     const body = h("div", { class: "nb-text", contenteditable: "true", role: "textbox", "aria-multiline": "true", "aria-label": "Notes",
       spellcheck: "true", "data-ph": "Main points, scriptures, quotes, questions, what to apply…  Type “- ” for a bullet, “# ” for a heading." });
-    rt.render(body, rt.parseMd(d.body));
+    const initial = rt.parseMd(d.body);
+    for (const [i, m] of d.meta?.marks ?? []) if (initial[i]) initial[i].m = m;
+    rt.render(body, initial);
     try { document.execCommand("defaultParagraphSeparator", false, "div"); } catch { /* older Safari */ }
     let plain = rt.stripMd(d.body);
     const paintEmpty = () => body.classList.toggle("is-empty", !plain && rt.kindAt(body) === "p" && body.childNodes.length <= 1);
     paintEmpty();
     const caret = () => rt.getSel(body)?.e ?? plain.length;
-    const sync = () => { const { lines } = rt.scan(body); d.body = rt.toMd(lines); plain = rt.plainOf(lines); paintEmpty(); paintTools(); };
+    const sync = () => {
+      const { lines } = rt.scan(body);
+      d.body = rt.toMd(lines); plain = rt.plainOf(lines);
+      const marks = lines.flatMap((l, i) => (l.m ? [[i, l.m] as [number, string]] : []));
+      if (marks.length || d.meta?.marks?.length) d.meta = { ...(d.meta ?? {}), marks };
+      paintEmpty(); paintTools();
+    };
+    // While this page is being recorded, each line remembers when in the sermon it was written.
+    const blockAtCaret = (): HTMLElement | null => {
+      let n: Node | null = getSelection()?.anchorNode ?? null;
+      while (n && n.parentNode !== body) n = n.parentNode;
+      return n instanceof HTMLElement ? n : null;
+    };
+    const stamp = () => {
+      const l = R.liveRecording();
+      if (!l || l.docId !== d.id) return;
+      const b = blockAtCaret();
+      if (b && (!b.dataset.m || (b.textContent ?? "").replace(/^\s*[•◦▪]\s?/, "").length <= 1)) rt.markBlock(b, `${l.id}@${l.elapsed.toFixed(1)}`);
+    };
     const tidy = () => {
       if (!rt.needsTidy(body)) return;
       const sel = rt.getSel(body);
@@ -524,6 +553,7 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
     body.addEventListener("input", (e) => {
       const ie = e as InputEvent;
       if (ie.isComposing) return;
+      stamp();
       tidy();
       sync();
       const at = caret();
@@ -631,14 +661,54 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
       clearTimeout(timer); clearTimeout(tagTimers.get(d.id));
       d.deleted = true; await saveDoc(d); leave = null; showGrid();
     } }, "Delete page");
-    leave = () => { if (timer) save(true); scheduleTags(d, true); };
-    const page = h("article", { class: "nb-page" },
+    // Sermon recordings for this page, and the title/speaker the draft suggests when they're blank.
+    const recs = recordingsSection(d.id, (md) => {
+      const { lines } = rt.scan(body);
+      while (lines.length && !rt.lineText(lines[lines.length - 1]).trim() && !lines[lines.length - 1].m) lines.pop();
+      const keep = lines.length ? [...lines, { kind: "p" as const, runs: [] }] : [];
+      rt.render(body, [...keep, ...rt.parseMd(md)]);
+      sync(); save(true);
+      body.focus({ preventScroll: true }); rt.setSel(body, plain.length);
+    }, (recId, t, playing) => heard(recId, t, playing));
+    // Playback ↔ notes: lines written during the part being played light up; clicking a line plays that part.
+    let listening: string | null = null;
+    function heard(recId: string, t: number, playing: boolean) {
+      listening = playing ? recId : null;
+      for (const b of Array.from(body.children) as HTMLElement[]) {
+        const [r, at] = (b.dataset.m ?? "").split("@");
+        const x = Number(at);
+        b.classList.toggle("is-heard", r === recId && x <= t + 1 && x > t - 20);
+      }
+    }
+    body.addEventListener("click", (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>(".nb-text > [data-m]");
+      if (!b || b.parentElement !== body) return;
+      const [r, at] = b.dataset.m!.split("@");
+      // The dot in the margin always plays; while listening, a click anywhere on the line does too.
+      const inGutter = e.clientX < b.getBoundingClientRect().left;
+      if (inGutter || listening === r) recs.seek(r, Math.max(0, Number(at) - 6));
+    });
+    const stopListening = new AbortController();
+    window.addEventListener("qt-rec-suggest", (e) => {
+      const x = (e as CustomEvent).detail as { docId: string; title: string; speaker: string };
+      if (x.docId !== d.id) return;
+      if (!d.title.trim() && x.title) { d.title = x.title; titleIn.value = x.title; }
+      if (!(d.meta!.speaker ?? "").trim() && x.speaker) { d.meta!.speaker = x.speaker; speaker.value = x.speaker; }
+      save(true);
+    }, { signal: stopListening.signal });
+    recCtl.refresh();
+    leave = () => { if (timer) save(true); scheduleTags(d, true); recs.destroy(); stopListening.abort(); };
+    const page: HTMLElement = h("article", { class: "nb-page" },
       titleIn,
       h("div", { class: "nb-meta" }, speaker, date),
       h("div", { class: "nb-rule" }),
       toolbar,
       body,
+      recs.el,
       h("footer", { class: "nb-foot" }, tagRow, h("span", { class: "grow" }), status, del));
+    // Margin dots for timed lines only once the page has a recording.
+    const hasRec = () => page.classList.toggle("has-recording", recs.el.childElementCount > 0);
+    new MutationObserver(hasRec).observe(recs.el, { childList: true });
     if (fresh) save(true);
     return { sheet: h("div", { class: "nb-sheet" }, page), focus: () => (fresh ? titleIn : body).focus({ preventScroll: true }) };
   }

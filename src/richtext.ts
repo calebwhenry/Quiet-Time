@@ -5,7 +5,8 @@
 export const B = 1, I = 2, U = 4;
 export type Kind = "p" | "h1" | "h2";
 export interface Run { t: string; f: number }
-export interface Line { kind: Kind; runs: Run[] }
+/** `m` ties a line to a moment in a recording ("<recording id>@<seconds>"); it lives beside the text, not in it. */
+export interface Line { kind: Kind; runs: Run[]; m?: string }
 
 const MARK: Record<number, string> = { [B]: "**", [I]: "*", [U]: "__" };
 
@@ -70,7 +71,13 @@ export function blockFor(l: Line): HTMLElement {
     el.append(node);
   }
   if (!el.childNodes.length) el.append(document.createElement("br"));
+  if (l.m) markBlock(el, l.m);
   return el;
+}
+export function markBlock(el: HTMLElement, m: string) {
+  el.dataset.m = m;
+  const t = Math.floor(Number(m.split("@")[1]) || 0);
+  el.dataset.ts = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
 }
 export function render(root: HTMLElement, lines: Line[]) {
   root.replaceChildren(...(lines.length ? lines : [{ kind: "p" as Kind, runs: [] }]).map(blockFor));
@@ -107,6 +114,7 @@ export function scan(root: Node): { lines: Line[]; marks: Mark[] } {
   const block = (el: HTMLElement) => {
     const kind = KIND[el.tagName] ?? "p";
     open(kind, el);
+    if (el.dataset?.m) cur!.m = el.dataset.m;
     el.childNodes.forEach((c) => inline(c, 0, kind, el));
     close();
   };

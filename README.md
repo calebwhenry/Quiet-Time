@@ -105,6 +105,15 @@ for f in ne_10m_land ne_10m_lakes ne_10m_rivers_lake_centerlines; do
 python3 tools/build_map.py mapsrc
 ```
 
+## Sermon recording (notebook)
+
+On a notebook page, **Record** captures the sermon while you type: mono, about 24 kbps (Opus, or AAC on Safari), roughly 11 MB an hour, in five-minute parts. Each part is written to IndexedDB every few seconds, uploaded to the private `recordings` bucket, and transcribed while the sermon continues; when you stop, notes are drafted from the whole transcript and shown under the page with **Add to page**. Each line you type while recording remembers its moment in the sermon: during playback those lines light up, and the margin dot (or the line itself, while playing) jumps the recording there.
+
+- Function: `supabase/functions/sermon` (modes `transcribe`, `draft`). Migration: `0006_recordings.sql`.
+- Secrets: `GROQ_API_KEY` (Whisper large-v3, about $0.11/hour) or `OPENAI_API_KEY` (Whisper, about $0.36/hour), plus the existing `ANTHROPIC_API_KEY` for drafting. Spend counts toward `ASSISTANT_DAILY_USD`.
+- iPad: keep Quiet Time in front while recording; Safari stops the microphone when you switch apps or lock the screen (the screen is kept awake while recording).
+- Supabase's free tier has 1 GB of file storage (~90 hours of sermons). **Delete recording** removes the audio and transcript and keeps your notes.
+
 ## Backups
 Backup page → **Full backup (JSON)** and **Readable copy (Markdown)**. Restore adds missing items and never overwrites.
 The Supabase free tier pauses projects after ~1 week of inactivity and has no downloadable backups, so export regularly.
