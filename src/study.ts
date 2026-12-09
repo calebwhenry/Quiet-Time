@@ -8,7 +8,7 @@ import { loadPlaces, linkedText, openMapOverlay, openMapDocked, eraForVerse } fr
 import { loadChapter, tokenize, linksFor, diffMarks, wordNodes, layoutInterlinear, openWordCard, showDiffTip, hideDiffTip, loadFonts, type ILChapter } from "./interlinear";
 import { refsText } from "./notes";
 import { setAssistantContext, suggestTags } from "./assistant";
-import { onSpace, onEnter, onTab, onBackspace } from "./bullets";
+import { onSpace, onEnter, onTab, onBackspace, onShiftEnter } from "./bullets";
 import * as rt from "./richtext";
 import * as R from "./recorder";
 import { recordControl, recordingsSection } from "./recordingUi";
@@ -282,6 +282,8 @@ async function biblePane(plan: Plan | null, onClose: (() => void) | null, onPlac
 // ---------------------------------------------------------------- Notebook
 const NB_ICON = `<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M5 3.5h9.5a1.5 1.5 0 0 1 1.5 1.5v11a1.5 1.5 0 0 1-1.5 1.5H5zM5 3.5v13M8 7h5M8 10h5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const BACK = `<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M12 4.5 6.5 10l5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const FOLDER_ICON = `<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="M2.8 6.2V15a1.4 1.4 0 0 0 1.4 1.4h11.6a1.4 1.4 0 0 0 1.4-1.4V7.6a1.4 1.4 0 0 0-1.4-1.4H10L8.3 4.3H4.2a1.4 1.4 0 0 0-1.4 1.4z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
+const isFolder = (d: DocRec) => d.meta?.type === "folder";
 const hashText = (s: string) => { let x = 0; for (let i = 0; i < s.length; i++) x = (x * 31 + s.charCodeAt(i)) | 0; return String(x); };
 // Opening and closing a page: the card grows into the page (and shrinks back) on one ease-in-out curve:
 // a slow start, a quick middle and a long, soft landing.
@@ -292,8 +294,16 @@ const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").match
 async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => void) | null): Promise<HTMLElement> {
   const stage = h("div", { class: "nb-stage" });
   const search = h("input", { type: "search", class: "nb-search", placeholder: "Search pages…", "aria-label": "Search notebook" }) as HTMLInputElement;
-  const backBtn = h("button", { class: "ghost small nb-back", type: "button", onclick: () => showGrid() }, h("span", { html: BACK }), "All pages");
-  const newBtn = h("button", { class: "small nb-new", type: "button", onclick: () => openPage(newDoc("notebook", { meta: { heard_on: today() } }), newBtn, true) }, "+ New page");
+  const backLabel = h("span", {}, "All pages");
+  const backBtn = h("button", { class: "ghost small nb-back", type: "button", onclick: () => back() }, h("span", { html: BACK }), backLabel);
+  const newPage = () => newDoc("notebook", { meta: { heard_on: today(), ...(folder ? { folder: folder.id } : {}) } });
+  const newBtn = h("button", { class: "small nb-new", type: "button", onclick: () => openPage(newPage(), newBtn, true) }, "+ New page");
+  const newFolderBtn = h("button", { class: "ghost small nb-new-folder", type: "button", title: "New folder", onclick: async () => {
+    const f = newDoc("notebook", { meta: { type: "folder" } });
+    await saveDoc(f);
+    openFolder(f, newFolderBtn, true);
+  } }, h("span", { html: FOLDER_ICON }), "New folder");
+  let folder: DocRec | null = null;   // the folder being looked at, if any
   let current: DocRec | null = null;
   // Recording a sermon while taking notes (see recorder.ts / recordingUi.ts).
   const recCtl = recordControl(() => current, async () => { if (current) await saveDoc(current); });
@@ -304,7 +314,7 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
   R.initRecordings();
   const pane = h("section", { class: "study-pane notebook-pane", "data-pane": "notebook", "aria-label": "Notebook" },
     h("header", { class: "pane-bar" },
-      h("span", { class: "pane-name" }, "Notebook"), backBtn, h("span", { class: "grow" }), recCtl.el, search, newBtn,
+      h("span", { class: "pane-name" }, "Notebook"), backBtn, h("span", { class: "grow" }), recCtl.el, search, newFolderBtn, newBtn,
       onClose ? h("button", { class: "ghost small pane-x", type: "button", "aria-label": "Close the notebook", title: "Close", onclick: onClose }, "×") : null),
     stage);
   let leave: (() => void) | null = null; // flushes the open page before leaving it
@@ -328,29 +338,92 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
     if (now) run(); else tagTimers.set(d.id, window.setTimeout(run, 15000));
   }
 
-  // ---------- the pages ----------
+  // ---------- the pages and folders ----------
   const sortPages = (a: DocRec, b: DocRec) => (b.meta?.heard_on ?? b.created_at).localeCompare(a.meta?.heard_on ?? a.created_at) || b.updated_at.localeCompare(a.updated_at);
+  const dateOf = (d: DocRec) => d.meta?.heard_on ? fmtDate(d.meta.heard_on, { month: "short", day: "numeric", year: "numeric" }) : "";
+  function paintChrome() {
+    const editing = !!current;
+    pane.classList.toggle("editing", editing);
+    pane.classList.toggle("in-folder", !editing && !!folder);
+    backLabel.textContent = editing && folder ? (folder.title || "Untitled folder") : "All pages";
+    search.placeholder = folder ? "Search this folder…" : "Search pages…";
+  }
+  function pageCard(d: DocRec) {
+    const card = h("button", { class: `nb-card${R.liveRecording()?.docId === d.id ? " is-recording" : ""}`, type: "button", "data-id": d.id, draggable: "true", onclick: () => openPage(d, card) },
+      h("span", { class: "nb-card-t" }, d.title || "Untitled"),
+      h("span", { class: "nb-card-m" }, [d.meta?.speaker, dateOf(d)].filter(Boolean).join(" · ") || " "),
+      h("span", { class: "nb-card-x" }, rt.stripMd(d.body.slice(0, 900)).trim() || "Empty page"),
+      d.tags.length ? h("span", { class: "nb-card-tags" }, ...d.tags.slice(0, 3).map((t) => h("span", { class: "nb-tag" }, t))) : null);
+    card.addEventListener("dragstart", (e) => { e.dataTransfer?.setData("text/x-qt-page", d.id); e.dataTransfer!.effectAllowed = "move"; card.classList.add("is-dragging"); });
+    card.addEventListener("dragend", () => card.classList.remove("is-dragging"));
+    return card;
+  }
+  function folderCard(f: DocRec, inside: DocRec[]) {
+    const card = h("button", { class: "nb-card nb-folder", type: "button", "data-id": f.id, onclick: () => openFolder(f, card) },
+      h("span", { class: "nb-folder-ic", html: FOLDER_ICON }),
+      h("span", { class: "nb-card-t" }, f.title || "Untitled folder"),
+      h("span", { class: "nb-card-m" }, inside.length === 1 ? "1 page" : `${inside.length} pages`),
+      h("span", { class: "nb-folder-list" }, ...inside.slice(0, 4).map((p) => h("span", {}, p.title || "Untitled")),
+        inside.length ? null : h("span", { class: "muted" }, "Drag pages here")));
+    // Drop a page on a folder to file it there.
+    card.addEventListener("dragover", (e) => { if (e.dataTransfer?.types.includes("text/x-qt-page")) { e.preventDefault(); card.classList.add("is-drop"); } });
+    card.addEventListener("dragleave", () => card.classList.remove("is-drop"));
+    card.addEventListener("drop", async (e) => {
+      e.preventDefault(); card.classList.remove("is-drop");
+      const id = e.dataTransfer?.getData("text/x-qt-page");
+      const page = id && (await allDocs("notebook")).find((x) => x.id === id);
+      if (page) { page.meta = { ...(page.meta ?? {}), folder: f.id }; await saveDoc(page); renderGrid(); }
+    });
+    return card;
+  }
   async function buildGrid(): Promise<HTMLElement> {
     const q = search.value.trim().toLowerCase();
-    const pages = (await allDocs("notebook")).filter((d) => !q || `${d.title} ${rt.stripMd(d.body)} ${d.meta?.speaker ?? ""} ${d.tags.join(" ")}`.toLowerCase().includes(q)).sort(sortPages);
-    if (!pages.length && !q) {
+    const all = await allDocs("notebook");
+    const folders = all.filter(isFolder).sort((a, b) => (a.title || "").localeCompare(b.title || ""));
+    const live = new Set(folders.map((f) => f.id));
+    const pages = all.filter((d) => !isFolder(d));
+    const inFolder = (d: DocRec) => (d.meta?.folder && live.has(d.meta.folder) ? d.meta.folder : null);
+    const match = (d: DocRec) => !q || `${d.title} ${rt.stripMd(d.body)} ${d.meta?.speaker ?? ""} ${d.tags.join(" ")}`.toLowerCase().includes(q);
+    paintChrome();
+    if (folder) {
+      // Inside a folder: its name (editable), then its pages.
+      const f = folder;
+      const mine = pages.filter((d) => inFolder(d) === f.id && match(d)).sort(sortPages);
+      const name = h("input", { class: "nb-folder-name", value: f.title, placeholder: "Folder name", "aria-label": "Folder name" }) as HTMLInputElement;
+      let t: number | undefined;
+      name.addEventListener("input", () => { f.title = name.value; clearTimeout(t); t = window.setTimeout(() => saveDoc(f), 500); });
+      name.addEventListener("blur", () => { clearTimeout(t); saveDoc(f); });
+      name.addEventListener("keydown", (e) => { if (e.key === "Enter") name.blur(); });
+      const count = pages.filter((d) => inFolder(d) === f.id).length;
+      const head = h("div", { class: "nb-folder-head" },
+        h("span", { class: "nb-folder-ic big", html: FOLDER_ICON }), name,
+        h("span", { class: "nb-card-m" }, count === 1 ? "1 page" : `${count} pages`),
+        h("span", { class: "grow" }),
+        h("button", { class: "ghost small danger", type: "button", onclick: async () => {
+          if (!confirm(`Delete the folder “${f.title || "Untitled folder"}”? ${count ? "Its pages move back to All pages." : ""}`)) return;
+          for (const d of pages.filter((d) => inFolder(d) === f.id)) { d.meta = { ...(d.meta ?? {}) }; delete d.meta.folder; await saveDoc(d); }
+          f.deleted = true; await saveDoc(f);
+          back();
+        } }, "Delete folder"));
+      const grid = h("div", { class: "nb-grid" }, ...mine.map(pageCard));
+      if (!mine.length) grid.append(h("p", { class: "muted nb-none" }, q ? "No pages match." : "No pages here yet. Start one with + New page, or drag pages onto this folder."));
+      return h("div", { class: "nb-grid-wrap nb-folder-view", "data-folder": f.id }, head, grid);
+    }
+    if (!pages.length && !folders.length && !q) {
       let start: HTMLElement;
       const empty = h("div", { class: "nb-empty" },
         h("span", { class: "nb-empty-ic", html: NB_ICON }),
         h("p", { class: "nb-empty-h" }, "A notebook for the sermons you hear"),
         h("p", { class: "muted" }, "A page for each message: the speaker, the main points and what you want to carry with you."),
-        start = h("button", { class: "primary", type: "button", onclick: () => openPage(newDoc("notebook", { meta: { heard_on: today() } }), start, true) }, "+ Start a page"));
+        start = h("button", { class: "primary", type: "button", onclick: () => openPage(newPage(), start, true) }, "+ Start a page"));
       return empty;
     }
-    const grid = h("div", { class: "nb-grid" }, ...pages.map((d) => {
-      const card = h("button", { class: `nb-card${R.liveRecording()?.docId === d.id ? " is-recording" : ""}`, type: "button", "data-id": d.id, onclick: () => openPage(d, card) },
-        h("span", { class: "nb-card-t" }, d.title || "Untitled"),
-        h("span", { class: "nb-card-m" }, [d.meta?.speaker, d.meta?.heard_on ? fmtDate(d.meta.heard_on, { month: "short", day: "numeric", year: "numeric" }) : ""].filter(Boolean).join(" · ") || " "),
-        h("span", { class: "nb-card-x" }, rt.stripMd(d.body.slice(0, 900)).trim() || "Empty page"),
-        d.tags.length ? h("span", { class: "nb-card-tags" }, ...d.tags.slice(0, 3).map((t) => h("span", { class: "nb-tag" }, t))) : null);
-      return card;
-    }));
-    if (!pages.length) grid.append(h("p", { class: "muted nb-none" }, "No pages match."));
+    // All pages: folders first, then loose pages. A search looks through every page, folders included.
+    const shown = q ? pages.filter(match).sort(sortPages) : pages.filter((d) => !inFolder(d)).sort(sortPages);
+    const grid = h("div", { class: "nb-grid" },
+      ...(q ? [] : folders.map((f) => folderCard(f, pages.filter((d) => inFolder(d) === f.id).sort(sortPages)))),
+      ...shown.map(pageCard));
+    if (q && !shown.length) grid.append(h("p", { class: "muted nb-none" }, "No pages match."));
     return h("div", { class: "nb-grid-wrap" }, grid);
   }
   async function renderGrid() {
@@ -358,7 +431,7 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
     const el = await buildGrid();
     if (current || morph) return;
     const old = stage.querySelector<HTMLElement>(".nb-grid-wrap");
-    const top = old?.scrollTop ?? 0;
+    const top = old && old.dataset.folder === el.dataset.folder ? old.scrollTop : 0;
     stage.replaceChildren(el);
     if (top) el.scrollTop = top;
   }
@@ -384,7 +457,7 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
     let ghost: HTMLElement | null = null;
     if (card?.classList.contains("nb-card")) {
       ghost = card.cloneNode(true) as HTMLElement;
-      ghost.className = "nb-card nb-ghost";
+      ghost.classList.add("nb-ghost"); ghost.classList.remove("is-recording", "is-drop", "is-dragging");
       ghost.removeAttribute("data-id");
       const r = card.getBoundingClientRect();
       Object.assign(ghost.style, { width: `${r.width}px`, height: `${r.height}px` });
@@ -406,25 +479,79 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
     Promise.all(anims.map((a) => a.finished)).then(end, () => {});
   }
 
+  /** A card (or button) grows into `incoming`, which fills the notebook pane. */
+  function grow(from: HTMLElement | null, incoming: HTMLElement, toPaper = false) {
+    const o = originOf(from);
+    const before = Array.from(stage.children) as HTMLElement[];
+    if (reducedMotion()) { stage.replaceChildren(incoming); return; }
+    const { shell, ghost } = shellFor(from);
+    incoming.classList.add("nb-layer");
+    stage.append(shell, incoming);
+    const t = { duration: MORPH_OPEN, fill: "both" as const };
+    const cs = getComputedStyle(pane);
+    play([
+      shell.animate([box(o.x, o.y, o.w, o.h, o.r), box(0, 0, o.sw, o.sh, 0)], { ...t, easing: MORPH_EASE }),
+      ...(toPaper ? [shell.animate([{ backgroundColor: cs.getPropertyValue("--panel") }, { backgroundColor: cs.getPropertyValue("--paper") }], { ...t, easing: MORPH_EASE })] : []),
+      ...(ghost ? [ghost.animate([{ opacity: 1 }, { opacity: 1, offset: .1 }, { opacity: 0, offset: .4 }, { opacity: 0 }], t)] : []),
+      ...before.map((el) => el.animate([{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(.985)" }], { ...t, easing: "cubic-bezier(.4, 0, .6, 1)" })),
+      incoming.animate([clip(o, o.r), clip(FULL(o), 0)], { ...t, easing: MORPH_EASE }),
+      incoming.animate([{ opacity: 0 }, { opacity: 0, offset: .3 }, { opacity: 1, offset: .78 }, { opacity: 1 }], t),
+    ], () => { before.forEach((el) => el.remove()); shell.remove(); incoming.classList.remove("nb-layer"); });
+  }
+  /** `outgoing` (a page or a folder) shrinks back into its card in `grid`. */
+  function shrink(outgoing: HTMLElement, grid: HTMLElement, id: string | null, fromPaper = false) {
+    if (reducedMotion()) { stage.replaceChildren(grid); return; }
+    outgoing.classList.add("nb-layer");
+    stage.prepend(grid);
+    const card = id ? grid.querySelector<HTMLElement>(`.nb-card[data-id="${id}"]`) : null;
+    card?.scrollIntoView({ block: "nearest" });
+    const s = stage.getBoundingClientRect();
+    const o = card ? { ...inStage(card.getBoundingClientRect()), r: 18 }
+      : { x: s.width / 2 - 60, y: s.height / 3, w: 120, h: 80, sw: s.width, sh: s.height, r: 18 }; // a deleted page just dissolves
+    const { shell, ghost } = shellFor(card);
+    stage.insertBefore(shell, outgoing);
+    if (card) card.style.visibility = "hidden";
+    const t = { duration: MORPH_CLOSE, fill: "both" as const };
+    const cs = getComputedStyle(pane);
+    play([
+      shell.animate([box(0, 0, o.sw, o.sh, 0), box(o.x, o.y, o.w, o.h, o.r)], { ...t, easing: MORPH_EASE }),
+      ...(fromPaper ? [shell.animate([{ backgroundColor: cs.getPropertyValue("--paper") }, { backgroundColor: cs.getPropertyValue("--panel") }], { ...t, easing: MORPH_EASE })] : []),
+      ...(card ? [] : [shell.animate([{ opacity: 1 }, { opacity: 1, offset: .4 }, { opacity: 0 }], t)]),
+      ...(ghost ? [ghost.animate([{ opacity: 0 }, { opacity: 0, offset: .5 }, { opacity: 1, offset: .85 }, { opacity: 1 }], t)] : []),
+      outgoing.animate([clip(FULL(o), 0), clip(o, o.r)], { ...t, easing: MORPH_EASE }),
+      outgoing.animate([{ opacity: 1 }, { opacity: 1, offset: .25 }, { opacity: 0, offset: .66 }, { opacity: 0 }], t),
+      grid.animate([{ opacity: 0, transform: "scale(.985)" }, { opacity: 0, transform: "scale(.985)", offset: .15 }, { opacity: 1, transform: "scale(1)" }], { ...t, easing: "cubic-bezier(.4, 0, .6, 1)" }),
+    ], () => { outgoing.remove(); shell.remove(); if (card) card.style.visibility = ""; });
+    card?.focus({ preventScroll: true });
+  }
+
   function openPage(d: DocRec, from: HTMLElement | null, fresh = false) {
     morph?.stop();
     leave?.();
-    const o = originOf(from);
-    const before = Array.from(stage.children) as HTMLElement[];
     const { sheet, focus } = editor(d, fresh);
-    if (reducedMotion()) { stage.replaceChildren(sheet); focus(); return; }
-    const { shell, ghost } = shellFor(from);
-    sheet.classList.add("nb-layer");
-    stage.append(shell, sheet);
-    const t = { duration: MORPH_OPEN, fill: "both" as const };
-    play([
-      shell.animate([box(o.x, o.y, o.w, o.h, o.r), box(0, 0, o.sw, o.sh, 0)], { ...t, easing: MORPH_EASE }),
-      ...(ghost ? [ghost.animate([{ opacity: 1 }, { opacity: 1, offset: .1 }, { opacity: 0, offset: .4 }, { opacity: 0 }], t)] : []),
-      ...before.map((el) => el.animate([{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(.985)" }], { ...t, easing: "cubic-bezier(.4, 0, .6, 1)" })),
-      sheet.animate([clip(o, o.r), clip(FULL(o), 0)], { ...t, easing: MORPH_EASE }),
-      sheet.animate([{ opacity: 0 }, { opacity: 0, offset: .3 }, { opacity: 1, offset: .78 }, { opacity: 1 }], t),
-    ], () => { before.forEach((el) => el.remove()); shell.remove(); sheet.classList.remove("nb-layer"); });
+    paintChrome();
+    grow(from, sheet);
     focus();
+  }
+  async function openFolder(f: DocRec, from: HTMLElement | null, fresh = false) {
+    morph?.stop();
+    folder = f;
+    const view = await buildGrid();
+    grow(from, view, true);
+    if (fresh) { const n = view.querySelector<HTMLInputElement>(".nb-folder-name"); n?.focus({ preventScroll: true }); }
+  }
+  /** "Back": from a page to the pages it sits among, or from a folder to all pages. */
+  async function back() {
+    if (current) return showGrid();
+    if (!folder) return;
+    morph?.stop();
+    const was = folder;
+    folder = null;
+    const view = stage.querySelector<HTMLElement>(".nb-folder-view");
+    const grid = await buildGrid();
+    if (current || folder) return;
+    if (!view) { stage.replaceChildren(grid); return; }
+    shrink(view, grid, was.deleted ? null : was.id, true);
   }
 
   async function showGrid() {
@@ -432,38 +559,21 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
     const was = current;
     leave?.(); leave = null;
     current = null;
-    pane.classList.remove("editing");
+    // Land where the page now lives (it may have been moved to another folder while open).
+    if (was && !isFolder(was)) {
+      const fid = was.meta?.folder;
+      folder = fid ? (await allDocs("notebook")).find((x) => x.id === fid && isFolder(x)) ?? null : null;
+    }
     const sheet = stage.querySelector<HTMLElement>(".nb-sheet");
     const grid = await buildGrid();
     if (current) return; // a page was opened meanwhile
-    if (!sheet || reducedMotion()) { stage.replaceChildren(grid); return; }
-    sheet.classList.add("nb-layer");
-    stage.prepend(grid);
-    const card = was ? grid.querySelector<HTMLElement>(`.nb-card[data-id="${was.id}"]`) : null;
-    card?.scrollIntoView({ block: "nearest" });
-    const s = stage.getBoundingClientRect();
-    const o = card ? { ...inStage(card.getBoundingClientRect()), r: 18 }
-      : { x: s.width / 2 - 60, y: s.height / 3, w: 120, h: 80, sw: s.width, sh: s.height, r: 18 }; // a deleted page just dissolves
-    const { shell, ghost } = shellFor(card);
-    if (!card) shell.classList.add("nb-morph-gone");
-    stage.insertBefore(shell, sheet);
-    if (card) card.style.visibility = "hidden";
-    const t = { duration: MORPH_CLOSE, fill: "both" as const };
-    play([
-      shell.animate([box(0, 0, o.sw, o.sh, 0), box(o.x, o.y, o.w, o.h, o.r)], { ...t, easing: MORPH_EASE }),
-      ...(card ? [] : [shell.animate([{ opacity: 1 }, { opacity: 1, offset: .4 }, { opacity: 0 }], t)]),
-      ...(ghost ? [ghost.animate([{ opacity: 0 }, { opacity: 0, offset: .5 }, { opacity: 1, offset: .85 }, { opacity: 1 }], t)] : []),
-      sheet.animate([clip(FULL(o), 0), clip(o, o.r)], { ...t, easing: MORPH_EASE }),
-      sheet.animate([{ opacity: 1 }, { opacity: 1, offset: .25 }, { opacity: 0, offset: .66 }, { opacity: 0 }], t),
-      grid.animate([{ opacity: 0, transform: "scale(.985)" }, { opacity: 0, transform: "scale(.985)", offset: .15 }, { opacity: 1, transform: "scale(1)" }], { ...t, easing: "cubic-bezier(.4, 0, .6, 1)" }),
-    ], () => { sheet.remove(); shell.remove(); if (card) card.style.visibility = ""; });
-    card?.focus({ preventScroll: true });
+    if (!sheet) { stage.replaceChildren(grid); return; }
+    shrink(sheet, grid, was && !was.deleted ? was.id : null);
   }
 
   // ---------- one page, full size ----------
   function editor(d: DocRec, fresh: boolean): { sheet: HTMLElement; focus(): void } {
     current = d;
-    pane.classList.add("editing");
     d.meta ??= {};
     let timer: number | undefined;
     const status = h("span", { class: "nb-status", "aria-live": "polite" });
@@ -507,6 +617,9 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
     const initial = rt.parseMd(d.body);
     for (const [i, m] of d.meta?.marks ?? []) if (initial[i]) initial[i].m = m;
     rt.render(body, initial);
+    // Bullet hanging indents are measured in the page's font (again once web fonts have loaded).
+    requestAnimationFrame(() => rt.measureHang(body));
+    document.fonts?.ready.then(() => rt.measureHang(body));
     try { document.execCommand("defaultParagraphSeparator", false, "div"); } catch { /* older Safari */ }
     let plain = rt.stripMd(d.body);
     const paintEmpty = () => body.classList.toggle("is-empty", !plain && rt.kindAt(body) === "p" && body.childNodes.length <= 1);
@@ -517,8 +630,42 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
       d.body = rt.toMd(lines); plain = rt.plainOf(lines);
       const marks = lines.flatMap((l, i) => (l.m ? [[i, l.m] as [number, string]] : []));
       if (marks.length || d.meta?.marks?.length) d.meta = { ...(d.meta ?? {}), marks };
+      rt.paintLists(body);
       paintEmpty(); paintTools();
     };
+    // ---- Undo / redo: the page keeps its own history, since re-rendering (bullets, headings, pasted
+    // notes) would confuse the browser's. A run of typing is one step; Enter, formatting and list
+    // changes are steps of their own.
+    type Snap = { lines: rt.Line[]; sel: { s: number; e: number } | null };
+    const hist: Snap[] = [];
+    let hi = -1, lastAt = 0, lastKind = "", quiet = false;
+    const TYPING = new Set(["insertText", "deleteContentBackward", "deleteContentForward", "deleteWordBackward", "deleteWordForward"]);
+    function record(kind: string) {
+      const snap: Snap = { lines: rt.scan(body).lines, sel: rt.getSel(body) };
+      const now = performance.now();
+      if (hi >= 0 && TYPING.has(kind) && kind === lastKind && now - lastAt < 1200) hist[hi] = snap;
+      else { hist.splice(hi + 1); hist.push(snap); if (hist.length > 400) hist.shift(); hi = hist.length - 1; }
+      lastAt = now; lastKind = kind;
+      paintHistory();
+    }
+    /** Several edits that should undo as one. */
+    function batch(fn: () => void) {
+      quiet = true;
+      try { fn(); } finally { quiet = false; }
+      record("batch");
+    }
+    function restore(to: number) {
+      if (to < 0 || to >= hist.length) return;
+      hi = to; lastKind = "";
+      const snap = hist[hi];
+      body.focus({ preventScroll: true });
+      rt.render(body, snap.lines);
+      if (snap.sel) rt.setSel(body, snap.sel.s, snap.sel.e);
+      sync(); save();
+      paintHistory();
+    }
+    const undo = () => restore(hi - 1);
+    const redo = () => restore(hi + 1);
     // While this page is being recorded, each line remembers when in the sermon it was written.
     const blockAtCaret = (): HTMLElement | null => {
       let n: Node | null = getSelection()?.anchorNode ?? null;
@@ -538,7 +685,7 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
       if (sel && document.activeElement === body) rt.setSel(body, sel.s, sel.e);
     };
     /** Apply a bullets.ts edit (offsets in the plain text) through the browser, so undo still works. */
-    const apply = (ed: { from: number; to: number; text: string; caret: number }) => {
+    const apply = (ed: { from: number; to: number; text: string; caret: number }) => batch(() => {
       rt.setSel(body, ed.from, ed.to);
       if (ed.text.startsWith("\n")) {
         if (ed.from !== ed.to) document.execCommand("delete");
@@ -549,13 +696,14 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
       tidy();
       rt.setSel(body, ed.caret);
       sync(); save();
-    };
+    });
     body.addEventListener("input", (e) => {
       const ie = e as InputEvent;
       if (ie.isComposing) return;
       stamp();
       tidy();
       sync();
+      if (!quiet) record(ie.inputType);
       const at = caret();
       // "- " starts a bullet; "# " and "## " at the start of a line make a heading.
       if (ie.inputType === "insertText" && ie.data === " ") {
@@ -563,8 +711,7 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
         if (ed) { apply(ed); return; }
         const ls = plain.lastIndexOf("\n", at - 1) + 1, lead = plain.slice(ls, at);
         if (lead === "# " || lead === "## ") {
-          rt.setSel(body, ls, at); document.execCommand("delete");
-          rt.setKind(body, lead === "# " ? "h1" : "h2");
+          batch(() => { rt.setSel(body, ls, at); document.execCommand("delete"); rt.setKind(body, lead === "# " ? "h1" : "h2"); });
           return;
         }
       }
@@ -588,15 +735,20 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
     document.addEventListener("selectionchange", () => { if (document.activeElement === body) paintTools(); });
 
     // Formatting: a quiet bar above the page, plus ⌘B / ⌘I / ⌘U and ⌘⌥1 / ⌘⌥2 for headings.
-    const fmt = (cmd: "bold" | "italic" | "underline") => { body.focus({ preventScroll: true }); document.execCommand(cmd); tidy(); sync(); save(); };
-    const heading = (k: "toggle-h1" | "toggle-h2") => { body.focus({ preventScroll: true }); rt.setKind(body, k); };
+    const fmt = (cmd: "bold" | "italic" | "underline") => batch(() => { body.focus({ preventScroll: true }); document.execCommand(cmd); tidy(); sync(); save(); });
+    const heading = (k: "toggle-h1" | "toggle-h2" | "p") => batch(() => { body.focus({ preventScroll: true }); rt.setKind(body, k); });
     const tool = (label: string, title: string, run: () => void, cls = "") => {
       const b = h("button", { class: `nb-tool ${cls}`, type: "button", title, "aria-label": title, "aria-pressed": "false", tabindex: "-1" }, label);
       b.addEventListener("pointerdown", (e) => e.preventDefault()); // keep the text selection
       b.addEventListener("click", run);
       return b;
     };
+    const UNDO = `<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="M7.5 5 3.8 8.6l3.7 3.6M4.3 8.6h7.2a4.4 4.4 0 0 1 0 8.8H9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    const icon = (svg: string, title: string, run: () => void, cls: string) => { const b = tool("", title, run, cls); b.innerHTML = svg; b.removeAttribute("aria-pressed"); return b; };
     const tools = {
+      undo: icon(UNDO, "Undo (⌘Z)", () => undo(), "t-hist"),
+      redo: icon(UNDO, "Redo (⇧⌘Z)", () => redo(), "t-hist t-redo"),
+      body: tool("B", "Body text (⌘⌥0)", () => heading("p"), "t-h"),
       bold: tool("B", "Bold (⌘B)", () => fmt("bold"), "t-b"),
       italic: tool("I", "Italic (⌘I)", () => fmt("italic"), "t-i"),
       underline: tool("U", "Underline (⌘U)", () => fmt("underline"), "t-u"),
@@ -604,10 +756,16 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
       h2: tool("H2", "Subheading (⌘⌥2)", () => heading("toggle-h2"), "t-h"),
     };
     const toolbar = h("div", { class: "nb-tools", role: "toolbar", "aria-label": "Formatting" },
-      tools.bold, tools.italic, tools.underline, h("span", { class: "nb-tools-sep" }), tools.h1, tools.h2);
+      tools.undo, tools.redo, h("span", { class: "nb-tools-sep" }),
+      tools.bold, tools.italic, tools.underline, h("span", { class: "nb-tools-sep" }), tools.body, tools.h1, tools.h2);
+    function paintHistory() {
+      tools.undo.disabled = hi <= 0;
+      tools.redo.disabled = hi >= hist.length - 1;
+    }
     function paintTools() {
       if (document.activeElement !== body) return;
       const k = rt.kindAt(body);
+      tools.body.setAttribute("aria-pressed", String(k === "p"));
       for (const c of ["bold", "italic", "underline"] as const) tools[c].setAttribute("aria-pressed", String(k === "p" || c !== "bold" ? document.queryCommandState(c) : false));
       tools.h1.setAttribute("aria-pressed", String(k === "h1"));
       tools.h2.setAttribute("aria-pressed", String(k === "h2"));
@@ -636,7 +794,9 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
       if (e.isComposing) return;
       const mod = e.metaKey || e.ctrlKey;
       if (mod && e.altKey && (e.code === "Digit1" || e.code === "Digit2")) { e.preventDefault(); heading(e.code === "Digit1" ? "toggle-h1" : "toggle-h2"); return; }
-      if (mod && e.altKey && e.code === "Digit0") { e.preventDefault(); body.focus(); rt.setKind(body, "p"); return; }
+      if (mod && e.altKey && e.code === "Digit0") { e.preventDefault(); heading("p"); return; }
+      if (mod && !e.altKey && (e.key === "z" || e.key === "Z")) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
+      if (e.ctrlKey && !e.metaKey && (e.key === "y" || e.key === "Y")) { e.preventDefault(); redo(); return; }
       if (mod && !e.altKey && /^[biu]$/i.test(e.key)) { e.preventDefault(); fmt(({ b: "bold", i: "italic", u: "underline" } as const)[e.key.toLowerCase() as "b" | "i" | "u"]); return; }
       if (mod && (e.key === "j" || e.key === "J")) { e.preventDefault(); quickAsk(); return; }
       if (e.altKey) return;
@@ -646,16 +806,25 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
         // Tab nests a bullet; anywhere else it opens a quick question for the assistant.
         ed = onTab(plain, sel.s, e.shiftKey);
         if (!ed) { e.preventDefault(); if (!e.shiftKey) quickAsk(); return; }
+      } else if (e.key === "Enter" && e.shiftKey && !mod) {
+        // Shift+Enter inside a bullet: a new line that stays lined up with the bullet's text.
+        ed = onShiftEnter(plain, sel.s, sel.e);
       } else if (e.key === "Enter" && !e.shiftKey && !mod) {
         ed = onEnter(plain, sel.s, sel.e);
         // Enter at the end of a heading starts an ordinary line, not another heading.
         if (!ed && sel.s === sel.e && rt.kindAt(body) !== "p" && (plain[sel.s] ?? "\n") === "\n") {
-          e.preventDefault(); document.execCommand("insertParagraph"); rt.setKind(body, "p"); return;
+          e.preventDefault(); batch(() => { document.execCommand("insertParagraph"); rt.setKind(body, "p"); }); return;
         }
       } else if (e.key === "Backspace" && !mod) ed = onBackspace(plain, sel.s, sel.e);
       if (ed) { e.preventDefault(); apply(ed); }
     });
     body.addEventListener("blur", () => { if (timer) save(true); });
+    // Undo / Redo from the Edit menu, iPad gestures or the keyboard's own buttons use the same history.
+    body.addEventListener("beforeinput", (e) => {
+      if (e.inputType === "historyUndo") { e.preventDefault(); undo(); }
+      else if (e.inputType === "historyRedo") { e.preventDefault(); redo(); }
+    });
+    record("open");
     const del = h("button", { class: "ghost small danger", type: "button", onclick: async () => {
       if (!confirm(`Delete “${d.title || "Untitled"}”?`)) return;
       clearTimeout(timer); clearTimeout(tagTimers.get(d.id));
@@ -667,7 +836,7 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
       while (lines.length && !rt.lineText(lines[lines.length - 1]).trim() && !lines[lines.length - 1].m) lines.pop();
       const keep = lines.length ? [...lines, { kind: "p" as const, runs: [] }] : [];
       rt.render(body, [...keep, ...rt.parseMd(md)]);
-      sync(); save(true);
+      sync(); save(true); record("insert");
       body.focus({ preventScroll: true }); rt.setSel(body, plain.length);
     }, (recId, t, playing) => heard(recId, t, playing));
     // Playback ↔ notes: lines written during the part being played light up; clicking a line plays that part.
@@ -698,6 +867,19 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
     }, { signal: stopListening.signal });
     recCtl.refresh();
     leave = () => { if (timer) save(true); scheduleTags(d, true); recs.destroy(); stopListening.abort(); };
+    // Which folder the page is filed in (only shown once there are folders).
+    const folderSel = h("select", { class: "nb-folder-sel", "aria-label": "Folder", hidden: true }) as HTMLSelectElement;
+    allDocs("notebook").then((all) => {
+      const fs = all.filter(isFolder).sort((a, b) => (a.title || "").localeCompare(b.title || ""));
+      folderSel.replaceChildren(h("option", { value: "" }, "No folder"), ...fs.map((f) => h("option", { value: f.id }, `Folder: ${f.title || "Untitled folder"}`)));
+      folderSel.value = fs.some((f) => f.id === d.meta?.folder) ? d.meta!.folder! : "";
+      folderSel.hidden = !fs.length;
+    });
+    folderSel.addEventListener("change", () => {
+      d.meta = { ...(d.meta ?? {}), folder: folderSel.value || undefined };
+      if (!folderSel.value) delete d.meta.folder;
+      save(true);
+    });
     const page: HTMLElement = h("article", { class: "nb-page" },
       titleIn,
       h("div", { class: "nb-meta" }, speaker, date),
@@ -705,7 +887,7 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
       toolbar,
       body,
       recs.el,
-      h("footer", { class: "nb-foot" }, tagRow, h("span", { class: "grow" }), status, del));
+      h("footer", { class: "nb-foot" }, tagRow, h("span", { class: "grow" }), status, folderSel, del));
     // Margin dots for timed lines only once the page has a recording.
     const hasRec = () => page.classList.toggle("has-recording", recs.el.childElementCount > 0);
     new MutationObserver(hasRec).observe(recs.el, { childList: true });

@@ -41,3 +41,23 @@ describe("notebook bullets", () => {
     expect(apply(w, onBackspace(w, w.length - 1, w.length - 1))).toBe("• a\n• b");
   });
 });
+
+import { onShiftEnter, parseCont, listAttr } from "./bullets";
+describe("bullet continuation lines", () => {
+  it("Shift+Enter keeps the line inside the bullet", () => {
+    const v = "    ◦ first part";
+    const ed = onShiftEnter(v, v.length, v.length)!;
+    expect(ed.text).toBe("\n      ");
+    const next = v + ed.text + "more";
+    expect(parseCont(next.split("\n")[1])).toEqual({ level: 1, rest: "more", prefix: 6 });
+    expect(listAttr(next.split("\n")[1])).toBe("c1");
+    expect(listAttr(v)).toBe("b1");
+    expect(listAttr("plain")).toBe("");
+  });
+  it("Enter on a continuation starts the next bullet; Backspace joins it back", () => {
+    const v = "• one\n  two";
+    expect(onEnter(v, v.length, v.length)!.text).toBe("\n• ");
+    const bs = onBackspace(v, 8, 8)!;
+    expect(v.slice(0, bs.from) + bs.text + v.slice(bs.to)).toBe("• one two");
+  });
+});

@@ -153,9 +153,10 @@ export function settingsPage(root: HTMLElement) {
       lines.push("# Sermons", "");
       for (const s of d.sermons.filter((s: any) => !s.deleted_at)) lines.push(`## ${s.title || "Untitled"}`, refsText(s.refs), "", s.body, "");
       lines.push("# Notebook", "");
-      for (const p of d.notebook.filter((p: any) => !p.deleted_at)) {
+      const folderName = new Map<string, string>(d.notebook.filter((p: any) => p.meta?.type === "folder" && !p.deleted_at).map((f: any) => [f.id, f.title || "Untitled folder"]));
+      for (const p of d.notebook.filter((p: any) => !p.deleted_at && p.meta?.type !== "folder")) {
         const m = p.meta ?? {};
-        lines.push(`## ${p.title || "Untitled"}`, `*${[m.speaker, m.source, m.heard_on, refsText(p.refs)].filter(Boolean).join(" · ")}*`, "", p.body, "");
+        lines.push(`## ${p.title || "Untitled"}`, `*${[folderName.get(m.folder), m.speaker, m.source, m.heard_on, refsText(p.refs)].filter(Boolean).join(" · ")}*`, "", p.body, "");
       }
       download(`quiet-time-${stamp()}.md`, lines.join("\n"), "text/markdown");
       status.textContent = "Markdown exported.";

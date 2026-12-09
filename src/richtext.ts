@@ -2,6 +2,7 @@
 // Pages are stored as light Markdown (# Heading, ## Subheading, **bold**, *italic*, __underline__) so the
 // text stays plain for search, tags, references and the assistant. The editor is a contenteditable whose
 // DOM is read back into lines; bullets stay plain text ("    ◦ item"), handled by bullets.ts.
+import { listAttr, MARKERS } from "./bullets";
 export const B = 1, I = 2, U = 4;
 export type Kind = "p" | "h1" | "h2";
 export interface Run { t: string; f: number }
@@ -72,6 +73,8 @@ export function blockFor(l: Line): HTMLElement {
   }
   if (!el.childNodes.length) el.append(document.createElement("br"));
   if (l.m) markBlock(el, l.m);
+  const li = listAttr(lineText(l));
+  if (li) el.dataset.li = li;
   return el;
 }
 export function markBlock(el: HTMLElement, m: string) {
@@ -208,4 +211,24 @@ export function kindAt(root: HTMLElement): Kind {
   const sel = getSel(root); if (!sel) return "p";
   const { lines } = scan(root);
   return lines[lineAt(offsets(lines), sel.s)].kind;
+}
+
+/** Keep each line's list styling current while typing (bullets and their continuation lines). */
+export function paintLists(root: HTMLElement) {
+  for (const el of Array.from(root.children) as HTMLElement[]) {
+    const li = listAttr((el.textContent ?? "").replace(/\u00a0/g, " "));
+    if (li) { if (el.dataset.li !== li) el.dataset.li = li; } else if (el.dataset.li) delete el.dataset.li;
+  }
+}
+/** Hanging indents: wrapped lines of a bullet line up with its text, measured in the editor's own font. */
+export function measureHang(root: HTMLElement) {
+  const ctx = document.createElement("canvas").getContext("2d");
+  if (!ctx) return;
+  const cs = getComputedStyle(root);
+  ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  for (let n = 0; n <= 5; n++) {
+    const ind = "    ".repeat(n);
+    root.style.setProperty(`--hb${n}`, `${ctx.measureText(`${ind}${MARKERS[n % MARKERS.length]} `).width.toFixed(2)}px`);
+    root.style.setProperty(`--hc${n}`, `${ctx.measureText(`${ind}  `).width.toFixed(2)}px`);
+  }
 }
