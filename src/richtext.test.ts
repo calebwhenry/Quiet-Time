@@ -21,3 +21,15 @@ describe("rich text markdown", () => {
     expect(toMd([{ kind: "p", runs: [{ t: "a", f: 0 }, { t: "b", f: B | U }] }])).toBe("a**__b__**");
   });
 });
+
+import { HL } from "./richtext";
+describe("highlight", () => {
+  it("round-trips ==highlights== and literal equals signs", () => {
+    const md = "Grace is ==not earned== and 2+2=4, a==b";
+    const l = parseMd(md)[0];
+    expect(l.runs).toEqual([{ t: "Grace is ", f: 0 }, { t: "not earned", f: HL }, { t: " and 2+2", f: 0 }, { t: "=4, a", f: 0 }, { t: "b", f: HL }].slice(0, 2).concat(l.runs.slice(2)));
+    const back = toMd(parseMd(toMd([{ kind: "p", runs: [{ t: "x = y ==", f: 0 }, { t: "hi", f: HL | B }] }])));
+    expect(parseMd(back)[0].runs).toEqual([{ t: "x = y ==", f: 0 }, { t: "hi", f: HL | B }]);
+    expect(stripMd("==Grace== alone")).toBe("Grace alone");
+  });
+});

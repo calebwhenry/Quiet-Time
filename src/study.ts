@@ -736,6 +736,7 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
 
     // Formatting: a quiet bar above the page, plus ⌘B / ⌘I / ⌘U and ⌘⌥1 / ⌘⌥2 for headings.
     const fmt = (cmd: "bold" | "italic" | "underline") => batch(() => { body.focus({ preventScroll: true }); document.execCommand(cmd); tidy(); sync(); save(); });
+    const highlight = () => batch(() => { body.focus({ preventScroll: true }); if (rt.toggleFlag(body, rt.HL)) { sync(); save(); } });
     const heading = (k: "toggle-h1" | "toggle-h2" | "p") => batch(() => { body.focus({ preventScroll: true }); rt.setKind(body, k); });
     const tool = (label: string, title: string, run: () => void, cls = "") => {
       const b = h("button", { class: `nb-tool ${cls}`, type: "button", title, "aria-label": title, "aria-pressed": "false", tabindex: "-1" }, label);
@@ -744,6 +745,7 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
       return b;
     };
     const UNDO = `<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="M7.5 5 3.8 8.6l3.7 3.6M4.3 8.6h7.2a4.4 4.4 0 0 1 0 8.8H9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    const MARKER = `<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="m11.6 3.6 4.8 4.8-6.3 6.3H5.3v-4.8z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8.3 6.9l4.8 4.8" stroke="currentColor" stroke-width="1.5"/><rect x="3" y="16.2" width="14" height="2.2" rx="1.1" class="swatch"/></svg>`;
     const icon = (svg: string, title: string, run: () => void, cls: string) => { const b = tool("", title, run, cls); b.innerHTML = svg; b.removeAttribute("aria-pressed"); return b; };
     const tools = {
       undo: icon(UNDO, "Undo (⌘Z)", () => undo(), "t-hist"),
@@ -752,12 +754,13 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
       bold: tool("B", "Bold (⌘B)", () => fmt("bold"), "t-b"),
       italic: tool("I", "Italic (⌘I)", () => fmt("italic"), "t-i"),
       underline: tool("U", "Underline (⌘U)", () => fmt("underline"), "t-u"),
+      mark: icon(MARKER, "Highlight (⇧⌘H)", () => highlight(), "t-mark"),
       h1: tool("H1", "Heading (⌘⌥1)", () => heading("toggle-h1"), "t-h"),
       h2: tool("H2", "Subheading (⌘⌥2)", () => heading("toggle-h2"), "t-h"),
     };
     const toolbar = h("div", { class: "nb-tools", role: "toolbar", "aria-label": "Formatting" },
       tools.undo, tools.redo, h("span", { class: "nb-tools-sep" }),
-      tools.bold, tools.italic, tools.underline, h("span", { class: "nb-tools-sep" }), tools.body, tools.h1, tools.h2);
+      tools.bold, tools.italic, tools.underline, tools.mark, h("span", { class: "nb-tools-sep" }), tools.body, tools.h1, tools.h2);
     function paintHistory() {
       tools.undo.disabled = hi <= 0;
       tools.redo.disabled = hi >= hist.length - 1;
@@ -766,6 +769,7 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
       if (document.activeElement !== body) return;
       const k = rt.kindAt(body);
       tools.body.setAttribute("aria-pressed", String(k === "p"));
+      tools.mark.setAttribute("aria-pressed", String(rt.flagAt(body, rt.HL)));
       for (const c of ["bold", "italic", "underline"] as const) tools[c].setAttribute("aria-pressed", String(k === "p" || c !== "bold" ? document.queryCommandState(c) : false));
       tools.h1.setAttribute("aria-pressed", String(k === "h1"));
       tools.h2.setAttribute("aria-pressed", String(k === "h2"));
@@ -795,6 +799,7 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
       const mod = e.metaKey || e.ctrlKey;
       if (mod && e.altKey && (e.code === "Digit1" || e.code === "Digit2")) { e.preventDefault(); heading(e.code === "Digit1" ? "toggle-h1" : "toggle-h2"); return; }
       if (mod && e.altKey && e.code === "Digit0") { e.preventDefault(); heading("p"); return; }
+      if (mod && e.shiftKey && !e.altKey && (e.key === "h" || e.key === "H")) { e.preventDefault(); highlight(); return; }
       if (mod && !e.altKey && (e.key === "z" || e.key === "Z")) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
       if (e.ctrlKey && !e.metaKey && (e.key === "y" || e.key === "Y")) { e.preventDefault(); redo(); return; }
       if (mod && !e.altKey && /^[biu]$/i.test(e.key)) { e.preventDefault(); fmt(({ b: "bold", i: "italic", u: "underline" } as const)[e.key.toLowerCase() as "b" | "i" | "u"]); return; }

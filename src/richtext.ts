@@ -3,13 +3,13 @@
 // text stays plain for search, tags, references and the assistant. The editor is a contenteditable whose
 // DOM is read back into lines; bullets stay plain text ("    ◦ item"), handled by bullets.ts.
 import { listAttr, MARKERS } from "./bullets";
-export const B = 1, I = 2, U = 4;
+export const B = 1, I = 2, U = 4, HL = 8;
 export type Kind = "p" | "h1" | "h2";
 export interface Run { t: string; f: number }
 /** `m` ties a line to a moment in a recording ("<recording id>@<seconds>"); it lives beside the text, not in it. */
 export interface Line { kind: Kind; runs: Run[]; m?: string }
 
-const MARK: Record<number, string> = { [B]: "**", [I]: "*", [U]: "__" };
+const MARK: Record<number, string> = { [B]: "**", [I]: "*", [U]: "__", [HL]: "==" };
 
 // ---------------------------------------------------------------- Markdown <-> lines (pure)
 export function parseLine(src: string): Line {
@@ -20,7 +20,8 @@ export function parseLine(src: string): Line {
   const push = (c: string) => { const last = runs[runs.length - 1]; if (last && last.f === f) last.t += c; else runs.push({ t: c, f }); };
   for (let i = 0; i < s.length; i++) {
     const c = s[i];
-    if (c === "\\" && i + 1 < s.length && "\\*_#".includes(s[i + 1])) { push(s[++i]); continue; }
+    if (c === "\\" && i + 1 < s.length && "\\*_#=".includes(s[i + 1])) { push(s[++i]); continue; }
+    if (c === "=" && s[i + 1] === "=") { f ^= HL; i++; continue; }
     if (c === "*" && s[i + 1] === "*") { f ^= B; i++; continue; }
     if (c === "_" && s[i + 1] === "_") { f ^= U; i++; continue; }
     if (c === "*") { f ^= I; continue; }
@@ -30,18 +31,18 @@ export function parseLine(src: string): Line {
 }
 export const parseMd = (md: string): Line[] => md.split("\n").map(parseLine);
 
-const esc = (t: string) => t.replace(/[\\*_]/g, "\\$&");
+const esc = (t: string) => t.replace(/[\\*_=]/g, "\\$&");
 export function lineToMd(l: Line): string {
   let out = l.kind === "h1" ? "# " : l.kind === "h2" ? "## " : "", f = 0, first = true;
   for (const r of merge(l.runs)) {
     if (!r.t) continue;
-    for (const bit of [B, I, U]) if ((f ^ r.f) & bit) out += MARK[bit];
+    for (const bit of [HL, B, I, U]) if ((f ^ r.f) & bit) out += MARK[bit];
     f = r.f;
     let t = esc(r.t);
     if (first && l.kind === "p" && t.startsWith("#")) t = "\\" + t;
     out += t; first = false;
   }
-  for (const bit of [U, I, B]) if (f & bit) out += MARK[bit];
+  for (const bit of [U, I, B, HL]) if (f & bit) out += MARK[bit];
   return out;
 }
 export const toMd = (lines: Line[]) => lines.map(lineToMd).join("\n");
@@ -60,7 +61,7 @@ function merge(runs: Run[]): Run[] {
 const TAG: Record<Kind, string> = { p: "div", h1: "h2", h2: "h3" };
 const KIND: Record<string, Kind> = { H1: "h1", H2: "h1", H3: "h2", H4: "h2", H5: "h2", H6: "h2" };
 const BLOCKS = new Set(["DIV", "P", "H1", "H2", "H3", "H4", "H5", "H6", "LI", "UL", "OL", "BLOCKQUOTE", "PRE"]);
-const FLAG: Record<string, number> = { B: B, STRONG: B, I: I, EM: I, U: U };
+const FLAG: Record<string, number> = { B: B, STRONG: B, I: I, EM: I, U: U, MARK: HL };
 
 export function blockFor(l: Line): HTMLElement {
   const el = document.createElement(TAG[l.kind]);
@@ -69,6 +70,7 @@ export function blockFor(l: Line): HTMLElement {
     if (r.f & U) { const u = document.createElement("u"); u.append(node); node = u; }
     if (r.f & I) { const i = document.createElement("i"); i.append(node); node = i; }
     if (r.f & B) { const b = document.createElement("b"); b.append(node); node = b; }
+    if (r.f & HL) { const m = document.createElement("mark"); m.append(node); node = m; }
     el.append(node);
   }
   if (!el.childNodes.length) el.append(document.createElement("br"));
@@ -231,4 +233,36 @@ export function measureHang(root: HTMLElement) {
     root.style.setProperty(`--hb${n}`, `${ctx.measureText(`${ind}${MARKERS[n % MARKERS.length]} `).width.toFixed(2)}px`);
     root.style.setProperty(`--hc${n}`, `${ctx.measureText(`${ind}  `).width.toFixed(2)}px`);
   }
+}
+
+/** Turn a flag on for the selected text, or off if all of it already has it (used for highlighting). */
+export function toggleFlag(root: HTMLElement, flag: number): boolean {
+  const sel = getSel(root);
+  if (!sel || sel.s === sel.e) return false;
+  const { lines } = scan(root);
+  const o = offsets(lines);
+  const chars = lines.map((l) => l.runs.flatMap((r) => [...r.t].map((c) => ({ c, f: r.f }))));
+  const each = (fn: (ch: { c: string; f: number }) => void) => lines.forEach((_, i) => chars[i].forEach((ch, j) => {
+    const at = o[i] + j; if (at >= sel.s && at < sel.e) fn(ch);
+  }));
+  let all = true;
+  each((ch) => { if (!(ch.f & flag)) all = false; });
+  each((ch) => { ch.f = all ? ch.f & ~flag : ch.f | flag; });
+  const next = lines.map((l, i) => ({ ...l, runs: merge(chars[i].map((ch) => ({ t: ch.c, f: ch.f }))) }));
+  render(root, next);
+  setSel(root, sel.s, sel.e);
+  return true;
+}
+/** Is the caret (or all of the selection) highlighted? */
+export function flagAt(root: HTMLElement, flag: number): boolean {
+  const sel = getSel(root); if (!sel) return false;
+  const { lines } = scan(root);
+  const o = offsets(lines);
+  let any = false, all = true;
+  lines.forEach((l, i) => { let x = o[i]; for (const r of l.runs) for (const _ of r.t) {
+    const inside = sel.s === sel.e ? x === sel.s - 1 : x >= sel.s && x < sel.e;
+    if (inside) { any = true; if (!(r.f & flag)) all = false; }
+    x++;
+  } });
+  return any && all;
 }

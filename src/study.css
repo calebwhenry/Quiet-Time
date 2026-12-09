@@ -337,3 +337,9 @@
 .nb-folder-sel[hidden] { display: none; }
 @container nb (max-width: 760px) { .nb-folder-name { font-size: 1.6rem; } .nb-new-folder { padding-inline: .5rem; } }
 @container nb (max-width: 520px) { .nb-new-folder { font-size: 0; gap: 0; } .nb-new-folder span { font-size: 1rem; } }
+
+/* Highlighter: one warm, soft gold — reads like a real highlighter on cream paper and stays calm in dark mode. */
+.nb-text mark, .nb-rec-draft mark { background: var(--mark); color: inherit; border-radius: .22em; padding: .02em .08em; margin: 0 -.08em;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.nb-tool.t-mark { display: inline-grid; place-items: center; padding: 0; width: 30px; }
+.nb-tool.t-mark .swatch { fill: var(--mark-solid); stroke: none; }
