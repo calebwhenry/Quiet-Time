@@ -12,6 +12,8 @@ interface Msg { role: "user" | "assistant"; body: string }
 
 const FN_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/assistant`;
 const THREAD_KEY = "qt-ai-thread";
+const THREAD_CH_KEY = "qt-ai-thread-ch";   // the chapter a conversation began in
+const chapterKey = () => (ctx.verse_id ? String(Math.floor(ctx.verse_id / 1000)) : "");
 const SPARK = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 3.5c.6 3.9 2.6 5.9 6.5 6.5-3.9.6-5.9 2.6-6.5 6.5-.6-3.9-2.6-5.9-6.5-6.5 3.9-.6 5.9-2.6 6.5-6.5Z" fill="currentColor"/><path d="M18.5 15.5c.25 1.6 1.05 2.4 2.5 2.6-1.45.25-2.25 1.05-2.5 2.6-.25-1.55-1.05-2.35-2.5-2.6 1.45-.2 2.25-1 2.5-2.6Z" fill="currentColor" opacity=".55"/></svg>`;
 const SEND = `<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M10 16V4M4.5 9.5 10 4l5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
@@ -96,7 +98,10 @@ function toggle(open = panel.hidden) {
     fab.classList.add("open");
     fab.setAttribute("aria-expanded", "true");
     requestAnimationFrame(() => panel.classList.add("in"));
-    if (view === "chat") ensureThread(); else show(view);
+    // Reading a different chapter from where this conversation began: open to a fresh page.
+    const ch = chapterKey(), began = localStorage.getItem(THREAD_CH_KEY);
+    if (ch && began && began !== ch && !busy) { freshThread(); view = "chat"; show("chat"); }
+    else if (view === "chat") ensureThread(); else show(view);
     setTimeout(() => input.focus({ preventScroll: true }), 60);
   } else {
     panel.classList.remove("in");
@@ -147,12 +152,16 @@ async function loadThread() {
   for (const m of data as Msg[]) log.append(bubble(m.role, m.body));
   scrollDown();
 }
+function freshThread() {
+  localStorage.setItem(THREAD_KEY, crypto.randomUUID());
+  localStorage.removeItem(THREAD_CH_KEY);
+  threadP = Promise.resolve();
+  log.replaceChildren(welcome());
+}
 function newThread() {
   if (busy) return;
-  localStorage.setItem(THREAD_KEY, crypto.randomUUID());
-  threadP = Promise.resolve();
+  freshThread();
   show("chat");
-  log.replaceChildren(welcome());
   input.focus();
 }
 function welcome() {
@@ -184,6 +193,7 @@ async function send() {
   const text = input.value.trim();
   if (!text || busy) return;
   busy = true;
+  if (!localStorage.getItem(THREAD_CH_KEY) && chapterKey()) localStorage.setItem(THREAD_CH_KEY, chapterKey());
   sendBtn.disabled = true;
   input.value = ""; grow();
   log.querySelector(".ai-welcome")?.remove();

@@ -17,6 +17,7 @@ export interface LocalRec {
   state: "recording" | "stopped";
   parts: number;        // finished parts
   done?: boolean;       // drafted: local audio can go
+  curIdx?: number; curStart?: number;   // the part being recorded (for recovery after a crash)
 }
 interface LocalPart { key: [string, number]; recId: string; idx: number; blob: Blob; start: number; dur: number; uploaded: boolean }
 
@@ -71,6 +72,7 @@ export const canRecord = () => !!navigator.mediaDevices?.getUserMedia && !!pickF
 interface Seg { idx: number; rec: MediaRecorder; start: number; n: number; writes: Promise<void>[] }
 interface Live {
   rec: LocalRec; stream: MediaStream; seg: Seg; activeMs: number; resumedAt: number | null;
+  base: number;                        // seconds already recorded before this session (a continued recording)
   tick: number; wake: any; ctx: AudioContext | null; analyser: AnalyserNode | null; buf: Uint8Array | null;
   finishing: Promise<void>[];
   pendingEnd: (() => void) | null;     // the previous part, still overlapping the new one
@@ -78,7 +80,7 @@ interface Live {
 let live: Live | null = null;
 
 export const liveRecording = () => live && { id: live.rec.id, docId: live.rec.docId, paused: live.resumedAt === null, elapsed: elapsed() };
-function elapsed() { return live ? (live.activeMs + (live.resumedAt !== null ? performance.now() - live.resumedAt : 0)) / 1000 : 0; }
+function elapsed() { return live ? live.base + (live.activeMs + (live.resumedAt !== null ? performance.now() - live.resumedAt : 0)) / 1000 : 0; }
 /** 0–1 loudness of the microphone right now, for a small meter. */
 export function level(): number {
   if (!live?.analyser || !live.buf) return 0;
@@ -91,6 +93,8 @@ export function level(): number {
 function beginSeg(l: Live, idx: number, start: number): Seg {
   const rec = new MediaRecorder(l.stream, { mimeType: l.rec.mime, audioBitsPerSecond: BITRATE });
   const seg: Seg = { idx, rec, start, n: 0, writes: [] };
+  l.rec.curIdx = idx; l.rec.curStart = start;
+  putRec(l.rec);
   rec.ondataavailable = (e) => {
     if (!e.data.size) return;
     const n = seg.n++;
@@ -127,15 +131,21 @@ async function sealPart(recId: string, idx: number, start: number, dur: number, 
   await new Promise<void>((res, rej) => { t.oncomplete = () => res(); t.onerror = () => rej(t.error); });
 }
 
-export async function startRecording(docId: string): Promise<void> {
+/** What a new session continues: the page's last recording, so the audio and its timing carry on. */
+export interface Continue { id: string; startedAt: string; duration: number; nextIdx: number }
+export async function startRecording(docId: string, cont?: Continue): Promise<void> {
   if (live) throw new Error("Already recording.");
   const fmt = pickFormat();
   if (!fmt) throw new Error("This browser can't record audio.");
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-  const rec: LocalRec = { id: crypto.randomUUID(), docId, mime: fmt.mime, ext: fmt.ext, startedAt: new Date().toISOString(), duration: 0, state: "recording", parts: 0 };
+  const prior = cont ? await getRec(cont.id) : undefined;
+  const rec: LocalRec = cont
+    ? { ...(prior ?? { parts: 0 }), id: cont.id, docId, mime: fmt.mime, ext: fmt.ext, startedAt: cont.startedAt, duration: cont.duration, state: "recording", parts: Math.max(prior?.parts ?? 0, cont.nextIdx), done: false }
+    : { id: crypto.randomUUID(), docId, mime: fmt.mime, ext: fmt.ext, startedAt: new Date().toISOString(), duration: 0, state: "recording", parts: 0 };
   await putRec(rec);
-  const l = { rec, stream, activeMs: 0, resumedAt: performance.now(), tick: 0, wake: null, ctx: null, analyser: null, buf: null, finishing: [], pendingEnd: null } as unknown as Live;
-  l.seg = beginSeg(l, 0, 0);
+  const base = cont?.duration ?? 0;
+  const l = { rec, stream, base, activeMs: 0, resumedAt: performance.now(), tick: 0, wake: null, ctx: null, analyser: null, buf: null, finishing: [], pendingEnd: null } as unknown as Live;
+  l.seg = beginSeg(l, cont?.nextIdx ?? 0, base);
   live = l;
   try {
     l.ctx = new AudioContext();
@@ -184,7 +194,7 @@ export async function stopRecording() {
   const l = live; if (!l) return;
   live = null;
   clearInterval(l.tick);
-  const t = (l.activeMs + (l.resumedAt !== null ? performance.now() - l.resumedAt : 0)) / 1000;
+  const t = l.base + (l.activeMs + (l.resumedAt !== null ? performance.now() - l.resumedAt : 0)) / 1000;
   l.rec.duration = t;
   emit();
   l.pendingEnd?.();
@@ -259,8 +269,9 @@ async function step(recId: string) {
   }
   const stopped = !r || r.state === "stopped";
   if (!stopped || live?.rec.id === recId) return;
-  const { data: row } = await sb.from("recordings").select("draft,status").eq("id", recId).maybeSingle();
-  if (row && !row.draft) await draft(recId);
+  const { data: row } = await sb.from("recordings").select("drafted_parts").eq("id", recId).maybeSingle();
+  const parts = (segs ?? []).length ? Math.max(...(segs ?? []).map((x: any) => x.idx)) + 1 : 0;
+  if (row && parts > (row.drafted_parts ?? 0)) await draft(recId);
   if (r && !r.done) { r.done = true; await putRec(r); }
 }
 const round = (x: number) => Math.round(x * 100) / 100;
@@ -274,10 +285,19 @@ export async function draft(recId: string) {
   const d = await callFn({ mode: "draft", recording_id: recId, title: ctx?.title ?? "", speaker: ctx?.speaker ?? "", notes: ctx?.notes ?? "" });
   emit();
   if (row && (d.title || d.speaker)) window.dispatchEvent(new CustomEvent("qt-rec-suggest", { detail: { docId: row.doc_id, title: d.title ?? "", speaker: d.speaker ?? "" } }));
+  if (row) window.dispatchEvent(new CustomEvent("qt-rec-draft", { detail: { docId: row.doc_id } }));
 }
-export async function redraft(recId: string) {
-  await sb.from("recordings").update({ draft: null }).eq("id", recId);
-  return process(recId);
+/** Drafts written but not yet added to their page. */
+export async function pendingDrafts(docId: string): Promise<{ id: string; draft: string; upto: number; first: boolean }[]> {
+  if (!navigator.onLine) return [];
+  const { data } = await sb.from("recordings").select("id,draft,drafted_parts,inserted_parts").eq("doc_id", docId).order("started_at");
+  return (data ?? []).filter((r: any) => r.drafted_parts > r.inserted_parts)
+    .map((r: any) => ({ id: r.id, draft: r.draft ?? "", upto: r.drafted_parts, first: r.inserted_parts === 0 }));
+}
+/** Claim a draft for adding to the page, so two devices never both add it. */
+export async function claimDraft(recId: string, upto: number): Promise<boolean> {
+  const { data } = await sb.from("recordings").update({ inserted_parts: upto }).eq("id", recId).lt("inserted_parts", upto).select("id");
+  return !!data?.length;
 }
 
 /** Everything known about a page's recordings: the cloud's transcripts plus anything still on this device. */
@@ -348,7 +368,11 @@ export async function initRecordings() {
       const idxs = [...new Set(keys.map((k) => k[1]))].sort((a, b) => a - b);
       const parts = await partsOf(r.id);
       let start = parts.reduce((m, p) => Math.max(m, p.start + p.dur), 0);
-      for (const idx of idxs) { await sealPart(r.id, idx, start, 0, r.mime); const p = (await partsOf(r.id)).find((x) => x.idx === idx); start += p?.dur ?? 0; }
+      for (const idx of idxs) {
+        if (idx === r.curIdx && r.curStart !== undefined) start = r.curStart;
+        await sealPart(r.id, idx, start, 0, r.mime);
+        const p = (await partsOf(r.id)).find((x) => x.idx === idx); start += p?.dur ?? 0;
+      }
       r.parts = (await partsOf(r.id)).length;
       r.duration = Math.max(r.duration, start);
       r.state = "stopped";

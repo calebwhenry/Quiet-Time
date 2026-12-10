@@ -40,14 +40,14 @@ async function transcribe(sb: SupabaseClient, recId: string, idx: number) {
   if (!seg) return json({ error: "No such part." }, 404);
   if (seg.status === "done") return json({ ok: true });
   if (await overBudget(sb)) return json({ error: "Today's assistant budget is used up. Transcription will continue tomorrow." }, 429);
-  const { data: rec } = await sb.from("recordings").select("mime").eq("id", recId).maybeSingle();
   const { data: audio, error: dlErr } = await sb.storage.from("recordings").download(seg.path);
   if (dlErr || !audio) return json({ error: "Couldn't read the audio." }, 502);
   const { data: prev } = idx > 0 ? await sb.from("recording_segments").select("text").eq("recording_id", recId).eq("idx", idx - 1).maybeSingle() : { data: null };
 
   const form = new FormData();
   const ext = seg.path.split(".").pop() ?? "webm";
-  form.append("file", new File([audio], `part.${ext}`, { type: rec?.mime ?? audio.type }));
+  const TYPES: Record<string, string> = { webm: "audio/webm", m4a: "audio/mp4", mp4: "audio/mp4", ogg: "audio/ogg", mp3: "audio/mpeg" };
+  form.append("file", new File([audio], `part.${ext}`, { type: TYPES[ext] ?? audio.type }));
   form.append("model", stt.model);
   form.append("language", "en");
   form.append("temperature", "0");
@@ -120,9 +120,15 @@ function tidy(notes: string) {
 async function draft(sb: SupabaseClient, recId: string, page: { title?: string; speaker?: string; notes?: string }) {
   const key = Deno.env.get("ANTHROPIC_API_KEY");
   if (!key) return json({ error: "Drafting needs ANTHROPIC_API_KEY in the Supabase Edge Function secrets." }, 503);
-  const { data: segs } = await sb.from("recording_segments").select("idx,status,timed,text").eq("recording_id", recId).order("idx");
-  if (!segs?.length) return json({ error: "Nothing has been transcribed yet." }, 409);
-  if (segs.some((s: any) => s.status !== "done")) return json({ error: "Still transcribing." }, 409);
+  const { data: row } = await sb.from("recordings").select("drafted_parts").eq("id", recId).maybeSingle();
+  const from = row?.drafted_parts ?? 0;
+  const { data: all } = await sb.from("recording_segments").select("idx,status,timed,text").eq("recording_id", recId).order("idx");
+  if (!all?.length) return json({ error: "Nothing has been transcribed yet." }, 409);
+  if (all.some((s: any) => s.status !== "done")) return json({ error: "Still transcribing." }, 409);
+  // A continued recording: draft only the parts added since the last draft.
+  const segs = all.filter((s: any) => s.idx >= from);
+  const upto = Math.max(...all.map((s: any) => s.idx)) + 1;
+  if (!segs.length) return json({ draft: "", title: "", speaker: "", upto });
   if (await overBudget(sb)) return json({ error: "Today's assistant budget is used up." }, 429);
   // Timestamped paragraphs of about half a minute; overlapping words between parts are dropped.
   const lines: string[] = [];
@@ -136,10 +142,11 @@ async function draft(sb: SupabaseClient, recId: string, page: { title?: string; 
   if (cur) lines.push(`[${clock(at)}] ${cur}`);
   const transcript = lines.join("\n").slice(0, 150000);
   if (transcript.replace(/\[[\d:]+\]/g, "").trim().length < 40) {
-    await sb.from("recordings").update({ status: "done", draft: "", updated_at: new Date().toISOString() }).eq("id", recId);
-    return json({ draft: "", title: "", speaker: "" });
+    await sb.from("recordings").update({ status: "done", draft: "", drafted_parts: upto, updated_at: new Date().toISOString() }).eq("id", recId);
+    return json({ draft: "", title: "", speaker: "", upto });
   }
-  const user = `Notebook page title: ${page.title || "(none yet)"}\nSpeaker: ${page.speaker || "(not given)"}\n\nHis own notes so far:\n${(page.notes ?? "").slice(0, 6000) || "(none)"}\n\nTranscript:\n${transcript}`;
+  const cont = from > 0 ? "This transcript CONTINUES a recording of the same sermon whose earlier part is already summarized in his notes below. Write notes for this new portion only, using the same format; skip \"Big idea\" unless the main point changes.\n\n" : "";
+  const user = `${cont}Notebook page title: ${page.title || "(none yet)"}\nSpeaker: ${page.speaker || "(not given)"}\n\nHis own notes so far:\n${(page.notes ?? "").slice(0, 6000) || "(none)"}\n\nTranscript:\n${transcript}`;
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
@@ -156,8 +163,8 @@ async function draft(sb: SupabaseClient, recId: string, page: { title?: string; 
   const p = PRICES[DRAFT_MODEL] ?? PRICES["claude-sonnet-5-5"];
   const u = d.usage ?? {};
   await sb.rpc("ai_add_usage", { p_in: u.input_tokens ?? 0, p_out: u.output_tokens ?? 0, p_cr: 0, p_cw: 0, p_usd: ((u.input_tokens ?? 0) * p[0] + (u.output_tokens ?? 0) * p[1]) / 1e6 });
-  await sb.from("recordings").update({ status: "done", draft: notes, error: null, updated_at: new Date().toISOString() }).eq("id", recId);
-  return json({ draft: notes, title: pick("title").slice(0, 120), speaker: pick("speaker").slice(0, 80) });
+  await sb.from("recordings").update({ status: "done", draft: notes, drafted_parts: upto, error: null, updated_at: new Date().toISOString() }).eq("id", recId);
+  return json({ draft: notes, title: pick("title").slice(0, 120), speaker: pick("speaker").slice(0, 80), upto });
 }
 
 Deno.serve(async (req) => {

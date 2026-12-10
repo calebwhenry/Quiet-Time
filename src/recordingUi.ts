@@ -1,184 +1,62 @@
-// Notebook recording UI: the record control in the pane bar, the "From the recording" section of a page
-// (draft notes, transcript, playback), and a small indicator when recording continues elsewhere in the app.
+// Notebook recording UI.
+//   • In the notebook's top bar: "Record" → while recording, a red pill (time, level, pause, stop) → once
+//     stopped, a play button and a record button (recording again continues the same recording).
+//   • Play reveals a slim scrubber under the bar: play/pause, back 15 s, forward 15 s, Select, hide.
+//   • Select mode: tapping a line of notes jumps the recording to when that line was written.
+// A page's recordings play as one timeline, in the order they were made.
 import { h } from "./ui";
 import * as R from "./recorder";
-import * as rt from "./richtext";
 
 const MIC = `<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><rect x="7.2" y="2.6" width="5.6" height="9.6" rx="2.8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4.6 9.6a5.4 5.4 0 0 0 10.8 0M10 15v2.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+const REC = `<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="10" r="5.2" fill="currentColor"/></svg>`;
 const PAUSE = `<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M7 5v10M13 5v10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>`;
 const STOP = `<svg viewBox="0 0 20 20" width="13" height="13" aria-hidden="true"><rect x="5" y="5" width="10" height="10" rx="2.2" fill="currentColor"/></svg>`;
 const PLAY = `<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M6.5 4.6v10.8L15.4 10z" fill="currentColor"/></svg>`;
+const BACK15 = `<svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M5.2 8.6A8 8 0 1 1 4 12.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M4.4 4.4v4.4h4.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><text x="12.4" y="15.6" text-anchor="middle" font-size="7.4" font-weight="600" font-family="system-ui, sans-serif" fill="currentColor">15</text></svg>`;
+const FWD15 = `<svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><g transform="matrix(-1 0 0 1 24 0)"><path d="M5.2 8.6A8 8 0 1 1 4 12.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M4.4 4.4v4.4h4.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><text x="11.6" y="15.6" text-anchor="middle" font-size="7.4" font-weight="600" font-family="system-ui, sans-serif" fill="currentColor">15</text></svg>`;
+const SELECT = `<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="M5 3.5 15 9.2l-4.3 1.1-2.2 4.2z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
+const HIDE = `<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="m5 12.5 5-5 5 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const LEAD_IN = 5;   // seconds before the moment a line was written, so you hear what prompted it
 
-// ---------------------------------------------------------------- record control (pane bar)
-export function recordControl(getDoc: () => { id: string } | null, beforeStart: () => Promise<void>) {
-  const el = h("div", { class: "nb-recbar" });
-  let raf = 0;
-  const bars = Array.from({ length: 5 }, () => h("i"));
-  const meter = h("span", { class: "nb-meter", "aria-hidden": "true" }, ...bars);
-  const clock = h("span", { class: "nb-rec-clock" });
-  const paint = () => {
-    const l = R.liveRecording();
-    const doc = getDoc();
-    cancelAnimationFrame(raf);
-    el.classList.toggle("is-live", !!l);
-    if (!l) {
-      el.replaceChildren(h("button", { class: "ghost small nb-rec-start", type: "button", title: "Record this sermon while you take notes", disabled: !R.canRecord() || !doc,
-        onclick: async () => {
-          try { await beforeStart(); await R.startRecording(getDoc()!.id); }
-          catch (e) { alert((e as Error).name === "NotAllowedError" ? "Microphone access was blocked. Allow it in your browser's site settings to record." : (e as Error).message); }
-        } }, h("span", { html: MIC }), "Record"));
-      return;
-    }
-    const here = doc?.id === l.docId;
-    el.replaceChildren(
-      h("span", { class: `nb-rec-dot${l.paused ? " paused" : ""}`, "aria-hidden": "true" }),
-      clock, here ? meter : h("span", { class: "nb-rec-else" }, "on another page"),
-      h("button", { class: "nb-rec-btn", type: "button", title: l.paused ? "Resume" : "Pause", "aria-label": l.paused ? "Resume recording" : "Pause recording",
-        onclick: () => (l.paused ? R.resumeRecording() : R.pauseRecording()), html: l.paused ? MIC : PAUSE }),
-      h("button", { class: "nb-rec-btn stop", type: "button", title: "Stop recording", "aria-label": "Stop recording", onclick: () => R.stopRecording(), html: STOP }));
-    const frame = () => {
-      const cur = R.liveRecording(); if (!cur) return;
-      clock.textContent = R.fmtClock(cur.elapsed);
-      const v = cur.paused ? 0 : R.level();
-      bars.forEach((b, i) => { b.style.transform = `scaleY(${Math.max(.18, Math.min(1, v * (1.4 - Math.abs(i - 2) * .25) + Math.random() * .05))})`; });
-      raf = requestAnimationFrame(frame);
-    };
-    frame();
-  };
-  const off = R.onRecordings(paint);
-  paint();
-  return { el, refresh: paint, destroy: () => { off(); cancelAnimationFrame(raf); } };
+interface Part { recId: string; idx: number; path: string; start: number; dur: number }
+
+export interface NotebookAudio {
+  control: HTMLElement;
+  bar: HTMLElement;
+  /** The page now open (null when none). */
+  setDoc(id: string | null): void;
+  /** A line's mark ("<recording>@<seconds>") → its place on the page's timeline. */
+  markTime(m: string): number | null;
+  /** Play from the moment a line was written. */
+  seekMark(m: string): void;
+  selecting(): boolean;
+  setSelecting(on: boolean): void;
 }
 
-// ---------------------------------------------------------------- a page's recordings
-export function recordingsSection(docId: string, insertDraft: (md: string) => void,
-  onTime: (recId: string, t: number, playing: boolean) => void = () => {}) {
-  const el = h("section", { class: "nb-recs", "aria-label": "Recordings" });
-  const players = new Map<string, ReturnType<typeof player>>();
-  const tabs = new Map<string, "draft" | "transcript">();
-  const added = new Set<string>(JSON.parse(localStorage.getItem("qt-rec-added") || "[]"));
-  let poll = 0, alive = true;
+export function notebookAudio(opts: {
+  beforeStart: () => Promise<void>;
+  onTime: (t: number, playing: boolean) => void;
+  onSelectMode: (on: boolean) => void;
+}): NotebookAudio {
+  let docId: string | null = null;
+  let recs: R.RecView[] = [];
+  let offsets = new Map<string, number>();
+  let parts: Part[] = [];
+  let total = 0;
+  let loadSeq = 0;
+  let selecting = false;
 
-  async function paint() {
-    if (!alive) return;
-    const recs = await R.recordingsFor(docId);
-    if (!alive) return;
-    el.replaceChildren(...recs.map(card));
-    clearTimeout(poll);
-    // Another device may be the one transcribing: look again while anything is unfinished.
-    if (recs.some((r) => r.live || r.status !== "done" || r.pendingParts)) poll = window.setTimeout(paint, recs.some((r) => r.live) ? 15000 : 8000);
-  }
-  function card(v: R.RecView) {
-    const segs = [...v.segments].sort((a, b) => a.idx - b.idx);
-    const done = segs.filter((s) => s.status === "done").length;
-    const err = v.error || segs.find((s) => s.error)?.error || null;
-    const busy = R.isBusy(v.id);
-    let status = "", cls = "";
-    if (v.live) { status = "Recording · transcript arrives every few minutes"; cls = "live"; }
-    else if (v.pendingParts && !navigator.onLine) status = "Saved on this device · uploads when you're online";
-    else if (v.pendingParts) status = "Uploading…";
-    else if (done < segs.length || !segs.length) status = segs.length ? `Transcribing… ${done} of ${segs.length}` : "Preparing…";
-    else if (v.draft === null) status = "Drafting notes…";
-    if (err && !busy && !v.live) { status = err; cls = "err"; }
-    const tab = tabs.get(v.id) ?? (v.draft ? "draft" : "transcript");
-    const p = players.get(v.id) ?? player(v, (t, playing) => onTime(v.id, t, playing));
-    players.set(v.id, p);
-    p.update(v);
-    const when = new Date(v.startedAt);
-    const head = h("header", { class: "nb-rec-h" },
-      h("span", { class: "nb-rec-ic", html: MIC }),
-      h("span", { class: "nb-rec-t" }, "From the recording"),
-      h("span", { class: "nb-rec-m" }, `${when.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} · ${Math.max(1, Math.round(v.duration / 60))} min`),
-      h("span", { class: "grow" }),
-      status ? h("span", { class: `nb-rec-status ${cls}`, role: "status" }, !cls || cls === "live" ? h("span", { class: "nb-spin", "aria-hidden": "true" }) : null, status) : null,
-      cls === "err" ? h("button", { class: "ghost small", type: "button", onclick: () => { R.process(v.id); paint(); } }, "Retry") : null);
-    const tabBtn = (k: "draft" | "transcript", label: string) => h("button", { class: "nb-rec-tab", type: "button", role: "tab", "aria-selected": String(tab === k),
-      onclick: () => { tabs.set(v.id, k); paint(); } }, label);
-    const body = h("div", { class: "nb-rec-body" });
-    if (tab === "draft") {
-      if (v.draft) {
-        const view = h("div", { class: "nb-text nb-rec-draft" });
-        rt.render(view, rt.parseMd(v.draft));
-        const isAdded = added.has(v.id);
-        body.append(view, h("div", { class: "nb-rec-actions" },
-          h("button", { class: isAdded ? "small" : "primary small", type: "button", onclick: () => {
-            insertDraft(v.draft!); added.add(v.id); localStorage.setItem("qt-rec-added", JSON.stringify([...added])); paint();
-          } }, isAdded ? "Add to page again" : "Add to page"),
-          h("button", { class: "ghost small", type: "button", onclick: () => navigator.clipboard?.writeText(rt.stripMd(v.draft!)) }, "Copy"),
-          h("span", { class: "grow" }),
-          h("button", { class: "ghost small", type: "button", title: "Write the notes again, including anything you've typed since", onclick: async () => { await R.redraft(v.id); paint(); } }, "Redraft")));
-      } else body.append(h("p", { class: "muted nb-rec-empty" }, v.live ? "Notes are drafted from the whole sermon when you stop recording." : "The draft appears here once the transcript is finished."));
-    } else {
-      const paras = paragraphs(segs);
-      if (!paras.length) body.append(h("p", { class: "muted nb-rec-empty" }, v.live ? "The first part of the transcript appears a few minutes in." : "Transcribing…"));
-      else body.append(h("div", { class: "nb-rec-tx" }, ...paras.map(([t, text]) => h("p", { "data-t": String(t) },
-        h("button", { class: "nb-ts", type: "button", title: "Play from here", onclick: () => p.seek(t) }, R.fmtClock(t)), " ", text))));
-    }
-    return h("article", { class: `nb-rec${v.live ? " is-live" : ""}` }, head,
-      segs.some((s) => s.status !== "local" || s.path) || segs.length ? p.el : null,
-      h("div", { class: "nb-rec-tabs", role: "tablist" }, tabBtn("draft", "Draft notes"), tabBtn("transcript", "Transcript"),
-        h("span", { class: "grow" }),
-        v.live ? null : h("button", { class: "ghost small danger nb-rec-del", type: "button", onclick: async () => {
-          if (!confirm("Delete this recording, its transcript and draft? Your page's notes stay.")) return;
-          p.stop(); await R.deleteRecording(v.id); paint();
-        } }, "Delete recording")),
-      body);
-  }
-  const off = R.onRecordings(paint);
-  paint();
-  return {
-    el, refresh: paint,
-    /** Play a recording from a moment (used when a line of notes is clicked). */
-    seek: (recId: string, t: number) => { players.get(recId)?.seek(t); },
-    destroy: () => { alive = false; off(); clearTimeout(poll); players.forEach((p) => p.stop()); },
-  };
-}
-
-/** Transcript paragraphs of about 45 seconds each, with overlapping words between parts removed. */
-function paragraphs(segs: R.RecSegment[]): [number, string][] {
-  const out: [number, string][] = [];
-  let cur = "", at = -1, lastEnd = -1;
-  for (const s of segs) {
-    const timed = s.timed ?? (s.text ? [[s.start_s, s.start_s + s.dur_s, s.text]] as [number, number, string][] : []);
-    for (const [a, b, t] of timed) {
-      if (b <= lastEnd + .2) continue;
-      if (at < 0) at = a;
-      cur += (cur ? " " : "") + t; lastEnd = b;
-      if (b - at > 45 && /[.?!]["”']?$/.test(t)) { out.push([at, cur]); cur = ""; at = -1; }
-    }
-  }
-  if (cur) out.push([at, cur]);
-  return out;
-}
-
-// ---------------------------------------------------------------- playback across parts
-function player(initial: R.RecView, onTime: (t: number, playing: boolean) => void) {
-  let v = initial;
+  // ---------------------------------------------------------------- audio across parts
   const audio = new Audio();
   audio.preload = "auto";
-  let cur = -1, url = "", loading = false;
-  const btn = h("button", { class: "nb-play", type: "button", "aria-label": "Play", html: PLAY });
-  const time = h("span", { class: "nb-play-t" }, "0:00");
-  const total = h("span", { class: "nb-play-t" });
-  const bar = h("input", { type: "range", class: "nb-play-bar", min: "0", step: "1", value: "0", "aria-label": "Position" }) as HTMLInputElement;
-  const el = h("div", { class: "nb-player" }, btn, time, bar, total);
-  const parts = () => [...v.segments].sort((a, b) => a.idx - b.idx);
-  const length = () => Math.max(v.duration, ...parts().map((p) => p.start_s + p.dur_s));
-  const showTime = (t: number) => {
-    time.textContent = R.fmtClock(t);
-    onTime(t, !audio.paused);
-    if (document.activeElement !== bar) bar.value = String(Math.floor(t));
-    el.closest(".nb-rec")?.querySelectorAll<HTMLElement>(".nb-rec-tx p").forEach((p, i, all) => {
-      const s = Number(p.dataset.t), n = Number(all[i + 1]?.dataset.t ?? Infinity);
-      p.classList.toggle("is-now", !audio.paused && t >= s && t < n);
-    });
-  };
+  let cur = -1, url = "", pos = 0, loading = false;
+  const now = () => (cur >= 0 && parts[cur] ? parts[cur].start + audio.currentTime : pos);
   async function load(i: number, offset: number, play: boolean) {
-    const p = parts()[i]; if (!p) return;
+    const p = parts[i]; if (!p) return;
     loading = true;
-    const blob = await R.partAudio(v.id, p.idx, p.path);
+    const blob = await R.partAudio(p.recId, p.idx, p.path).catch(() => null);
     loading = false;
-    if (!blob) { alert("This part of the recording isn't available yet."); return; }
+    if (!blob) { status("This part isn't available yet."); return; }
     if (url) URL.revokeObjectURL(url);
     url = URL.createObjectURL(blob);
     cur = i;
@@ -188,31 +66,215 @@ function player(initial: R.RecView, onTime: (t: number, playing: boolean) => voi
     if (!Number.isFinite(audio.duration)) { audio.currentTime = 1e7; await once(audio, "durationchange", 1500); }
     audio.currentTime = Math.max(0, offset);
     if (play) await audio.play().catch(() => {});
+    paintBar();
   }
-  async function seek(t: number) {
-    const ps = parts();
-    let i = ps.length - 1;
-    while (i > 0 && ps[i].start_s > t) i--;
-    if (i < 0) return;
-    if (i === cur && !loading) { audio.currentTime = Math.max(0, t - ps[i].start_s); if (audio.paused) audio.play().catch(() => {}); }
-    else await load(i, t - ps[i].start_s, true);
+  async function seek(t: number, play = true) {
+    if (!parts.length) return;
+    t = Math.max(0, Math.min(t, total - .2));
+    let i = parts.length - 1;
+    while (i > 0 && parts[i].start > t) i--;
+    pos = t;
+    if (i === cur && !loading) { audio.currentTime = Math.max(0, t - parts[i].start); if (play && audio.paused) await audio.play().catch(() => {}); }
+    else await load(i, t - parts[i].start, play);
+    paintBar();
+    opts.onTime(now(), !audio.paused);
   }
-  btn.addEventListener("click", async () => {
+  async function togglePlay() {
     if (!audio.paused) { audio.pause(); return; }
-    if (cur < 0) await load(0, 0, true); else audio.play().catch(() => {});
+    if (cur < 0) await seek(pos >= total - .5 ? 0 : pos, true); else await audio.play().catch(() => {});
+  }
+  audio.addEventListener("play", () => { paintBar(); paintControl(); });
+  audio.addEventListener("pause", () => { pos = now(); paintBar(); paintControl(); opts.onTime(pos, false); });
+  audio.addEventListener("timeupdate", () => { if (cur >= 0) { pos = now(); paintTime(); opts.onTime(pos, !audio.paused); } });
+  // Parts of one recording overlap by a moment; start the next one just past the overlap.
+  audio.addEventListener("ended", () => {
+    const next = parts[cur + 1];
+    if (next) load(cur + 1, next.recId === parts[cur].recId ? .4 : 0, true);
+    else { pos = total; cur = -1; paintBar(); paintControl(); }
   });
-  bar.addEventListener("change", () => seek(Number(bar.value)));
-  audio.addEventListener("play", () => { btn.innerHTML = PAUSE; btn.setAttribute("aria-label", "Pause"); });
-  audio.addEventListener("pause", () => { btn.innerHTML = PLAY; btn.setAttribute("aria-label", "Play"); showTime(cur >= 0 ? parts()[cur].start_s + audio.currentTime : 0); });
-  audio.addEventListener("timeupdate", () => { if (cur >= 0) showTime(parts()[cur].start_s + audio.currentTime); });
-  // Parts overlap by a moment; start the next one just past the overlap.
-  audio.addEventListener("ended", () => { if (cur + 1 < parts().length) load(cur + 1, .4, true); });
-  return {
-    el, seek,
-    update(nv: R.RecView) { v = nv; const L = Math.floor(length()); bar.max = String(L); total.textContent = R.fmtClock(L); },
-    stop() { audio.pause(); if (url) URL.revokeObjectURL(url); url = ""; },
+  function stopAudio() {
+    audio.pause();
+    if (url) URL.revokeObjectURL(url);
+    url = ""; cur = -1; pos = 0;
+    audio.removeAttribute("src");
+    opts.onTime(0, false);
+  }
+
+  // ---------------------------------------------------------------- the scrubber bar
+  const ib = (svg: string, label: string, onclick: () => void, cls = "") =>
+    h("button", { class: `nb-pb-btn ${cls}`, type: "button", "aria-label": label, title: label, html: svg, onclick });
+  const playBtn = ib(PLAY, "Play", () => togglePlay(), "play");
+  const timeEl = h("span", { class: "nb-pb-t" }, "0:00");
+  const totalEl = h("span", { class: "nb-pb-t end" }, "0:00");
+  const track = h("input", { type: "range", class: "nb-pb-track", min: "0", max: "0", step: "1", value: "0", "aria-label": "Position in the recording" }) as HTMLInputElement;
+  track.addEventListener("input", () => { timeEl.textContent = R.fmtClock(Number(track.value)); track.style.setProperty("--p", `${total ? (Number(track.value) / total) * 100 : 0}%`); });
+  track.addEventListener("change", () => seek(Number(track.value), !audio.paused));
+  const selectBtn = h("button", { class: "nb-pb-select", type: "button", "aria-pressed": "false",
+    title: "Select: tap a line of your notes to hear the moment you wrote it (Esc to finish)",
+    onclick: () => api.setSelecting(!selecting) }, h("span", { html: SELECT }), h("span", { class: "nb-pb-select-l" }, "Select"));
+  const hint = h("span", { class: "nb-pb-hint", "aria-live": "polite" });
+  const bar = h("div", { class: "nb-pb", role: "region", "aria-label": "Recording playback", hidden: true },
+    playBtn,
+    ib(BACK15, "Back 15 seconds", () => seek(now() - 15, !audio.paused)),
+    ib(FWD15, "Forward 15 seconds", () => seek(now() + 15, !audio.paused)),
+    timeEl, track, totalEl, hint, selectBtn,
+    ib(HIDE, "Hide playback", () => hideBar(), "hide"));
+  function paintTime() {
+    const t = now();
+    timeEl.textContent = R.fmtClock(t);
+    if (document.activeElement !== track) {
+      track.value = String(Math.floor(t));
+      track.style.setProperty("--p", `${total ? Math.min(100, (t / total) * 100) : 0}%`);
+    }
+  }
+  function paintBar() {
+    playBtn.innerHTML = audio.paused ? PLAY : PAUSE;
+    playBtn.setAttribute("aria-label", audio.paused ? "Play" : "Pause");
+    playBtn.title = audio.paused ? "Play" : "Pause";
+    track.max = String(Math.floor(total));
+    totalEl.textContent = R.fmtClock(total);
+    paintTime();
+  }
+  function showBar() { bar.hidden = false; paintBar(); paintControl(); }
+  function hideBar() { bar.hidden = true; api.setSelecting(false); paintControl(); }
+  function status(msg: string) {
+    hint.textContent = msg;
+    setTimeout(() => { if (hint.textContent === msg) hint.textContent = selecting ? "Tap a line" : ""; }, 3000);
+  }
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && selecting) { e.preventDefault(); api.setSelecting(false); } });
+
+  // ---------------------------------------------------------------- the control in the top bar
+  const control = h("div", { class: "nb-recbar" });
+  let raf = 0;
+  const bars = Array.from({ length: 5 }, () => h("i"));
+  const meter = h("span", { class: "nb-meter", "aria-hidden": "true" }, ...bars);
+  const clock = h("span", { class: "nb-rec-clock" });
+  function paintControl() {
+    const l = R.liveRecording();
+    cancelAnimationFrame(raf);
+    control.classList.toggle("is-live", !!l);
+    control.classList.remove("has-rec");
+    if (l) {
+      const here = docId === l.docId;
+      control.replaceChildren(
+        h("span", { class: `nb-rec-dot${l.paused ? " paused" : ""}`, "aria-hidden": "true" }),
+        clock, here ? meter : h("span", { class: "nb-rec-else" }, "on another page"),
+        h("button", { class: "nb-rec-btn", type: "button", title: l.paused ? "Resume" : "Pause", "aria-label": l.paused ? "Resume recording" : "Pause recording",
+          onclick: () => (l.paused ? R.resumeRecording() : R.pauseRecording()), html: l.paused ? MIC : PAUSE }),
+        h("button", { class: "nb-rec-btn stop", type: "button", title: "Stop recording", "aria-label": "Stop recording", onclick: () => R.stopRecording(), html: STOP }));
+      const frame = () => {
+        const c = R.liveRecording(); if (!c) return;
+        clock.textContent = R.fmtClock(c.elapsed);
+        const v = c.paused ? 0 : R.level();
+        bars.forEach((b, i) => { b.style.transform = `scaleY(${Math.max(.18, Math.min(1, v * (1.4 - Math.abs(i - 2) * .25)))})`; });
+        raf = requestAnimationFrame(frame);
+      };
+      frame();
+      return;
+    }
+    if (!docId) { control.replaceChildren(); return; }
+    const start = async (cont?: R.Continue) => {
+      try { await opts.beforeStart(); stopAudio(); hideBar(); await R.startRecording(docId!, cont); }
+      catch (e) { alert((e as Error).name === "NotAllowedError" ? "Microphone access was blocked. Allow it in your browser's site settings to record." : (e as Error).message); }
+    };
+    if (!parts.length) {
+      control.replaceChildren(h("button", { class: "ghost small nb-rec-start", type: "button", title: "Record this sermon while you take notes", disabled: !R.canRecord(),
+        onclick: () => start() }, h("span", { html: MIC }), "Record"));
+      return;
+    }
+    // Stopped: play, and record more onto the end of the last recording.
+    control.classList.add("has-rec");
+    const last = recs[recs.length - 1];
+    const off = offsets.get(last.id) ?? 0;
+    const lastParts = parts.filter((p) => p.recId === last.id);
+    const cont: R.Continue = {
+      id: last.id, startedAt: last.startedAt,
+      duration: Math.max(last.duration, ...lastParts.map((p) => p.start - off + p.dur)),
+      nextIdx: Math.max(-1, ...lastParts.map((p) => p.idx)) + 1,
+    };
+    const playing = !audio.paused;
+    control.replaceChildren(
+      ...[busyDot()].filter((x): x is HTMLElement => !!x),
+      h("button", { class: `nb-rec-btn play${playing ? " on" : ""}`, type: "button", title: playing ? "Pause" : "Play the recording",
+        "aria-label": playing ? "Pause the recording" : "Play the recording", html: playing ? PAUSE : PLAY,
+        onclick: () => { if (bar.hidden) { showBar(); if (audio.paused) togglePlay(); } else togglePlay(); } }),
+      h("button", { class: "nb-rec-btn rec", type: "button", title: "Record more (adds to the end of this recording)", "aria-label": "Record more, continuing the recording",
+        html: REC, disabled: !R.canRecord(), onclick: () => start(cont) }));
+  }
+  /** A quiet sign that the transcript or notes are still being made (or, if something failed, a retry). */
+  function busyDot() {
+    const r = recs.find((x) => x.error || x.status !== "done" || x.pendingParts || x.segments.some((s) => s.status !== "done"));
+    if (!r) return null;
+    const segs = r.segments, done = segs.filter((s) => s.status === "done").length;
+    const err = r.error || segs.find((s) => s.error)?.error;
+    if (err && !R.isBusy(r.id)) return h("button", { class: "nb-rec-warn", type: "button", title: `${err} Tap to try again.`, "aria-label": `${err} Try again`, onclick: () => { R.process(r.id); } }, "!");
+    const label = r.pendingParts ? (navigator.onLine ? "Uploading the recording…" : "Saved on this device; it uploads when you're online")
+      : done < segs.length ? `Transcribing… ${done} of ${segs.length}` : "Drafting notes…";
+    return h("span", { class: "nb-spin", role: "status", title: label, "aria-label": label });
+  }
+
+  // ---------------------------------------------------------------- a page's recordings, as one timeline
+  let poll = 0;
+  async function refresh() {
+    const seq = ++loadSeq;
+    const id = docId;
+    clearTimeout(poll);
+    if (!id) { recs = []; parts = []; total = 0; paintControl(); return; }
+    const list = (await R.recordingsFor(id)).filter((r) => r.segments.length);
+    if (seq !== loadSeq || id !== docId) return;
+    const playingKey = cur >= 0 && parts[cur] ? `${parts[cur].recId}:${parts[cur].idx}` : "";
+    recs = list;
+    offsets = new Map();
+    const ps: Part[] = [];
+    let off = 0;
+    for (const r of recs) {
+      offsets.set(r.id, off);
+      const segs = [...r.segments].sort((a, b) => a.idx - b.idx);
+      for (const s of segs) ps.push({ recId: r.id, idx: s.idx, path: s.path, start: off + s.start_s, dur: s.dur_s });
+      off += Math.max(r.duration, ...segs.map((s) => s.start_s + s.dur_s));
+    }
+    parts = ps; total = off;
+    if (playingKey) cur = parts.findIndex((p) => `${p.recId}:${p.idx}` === playingKey);
+    paintControl(); paintBar();
+    // Another device may be doing the transcribing: look again while anything is unfinished.
+    if (recs.some((r) => r.status !== "done" || r.pendingParts || r.segments.some((s) => s.status !== "done"))) poll = window.setTimeout(refresh, 8000);
+  }
+  R.onRecordings(() => refresh());
+
+  const api: NotebookAudio = {
+    control, bar,
+    setDoc(id) {
+      if (id === docId) return;
+      stopAudio(); hideBar();
+      docId = id;
+      recs = []; parts = []; total = 0; offsets = new Map();
+      refresh();
+    },
+    markTime(m) {
+      const [r, at] = m.split("@");
+      const off = offsets.get(r);
+      return off === undefined ? null : off + Number(at);
+    },
+    seekMark(m) {
+      const t = api.markTime(m);
+      if (t === null) { status("That line's recording isn't here."); return; }
+      if (bar.hidden) showBar();
+      seek(Math.max(0, t - LEAD_IN), true);
+    },
+    selecting: () => selecting,
+    setSelecting(on) {
+      on = on && !bar.hidden;
+      if (on === selecting) return;
+      selecting = on;
+      selectBtn.setAttribute("aria-pressed", String(on));
+      bar.classList.toggle("selecting", on);
+      hint.textContent = on ? "Tap a line" : "";
+      opts.onSelectMode(on);
+    },
   };
+  return api;
 }
+
 const once = (t: EventTarget, ev: string, ms = 8000) => new Promise<void>((res) => {
   const done = () => { t.removeEventListener(ev, done); clearTimeout(timer); res(); };
   const timer = setTimeout(done, ms);
