@@ -307,9 +307,14 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
   let current: DocRec | null = null;
   // Recording a sermon while taking notes (see recorder.ts / recordingUi.ts).
   // The open page plugs into these (see editor()): playback highlighting, Select mode, adding drafted notes.
-  let pageHooks: { heard(t: number, playing: boolean): void; selectMode(on: boolean): void; insertDraft(md: string): void } | null = null;
+  let pageHooks: { heard(t: number, playing: boolean): void; selectMode(on: boolean): void } | null = null;
   const audio = notebookAudio({
     beforeStart: async () => { if (current) await saveDoc(current); },
+    // Notes made from the recording live with the page (shown in the Transcript / Notes window, never in the page itself).
+    notes: {
+      get: () => (current?.meta?.rec_notes ? { md: current.meta.rec_notes, parts: current.meta.rec_notes_parts ?? 0 } : null),
+      set: (md, parts) => { if (!current) return; current.meta = { ...(current.meta ?? {}), rec_notes: md, rec_notes_parts: parts }; saveDoc(current); },
+    },
     onTime: (t, playing) => pageHooks?.heard(t, playing),
     onSelectMode: (on) => { pane.classList.toggle("nb-selecting", on); pageHooks?.selectMode(on); },
   });
@@ -323,7 +328,8 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
       h("span", { class: "pane-name" }, "Notebook"), backBtn, h("span", { class: "grow" }), audio.control, search, newFolderBtn, newBtn,
       onClose ? h("button", { class: "ghost small pane-x", type: "button", "aria-label": "Close the notebook", title: "Close", onclick: onClose }, "×") : null),
     audio.bar,
-    stage);
+    stage,
+    audio.panel);
   let leave: (() => void) | null = null; // flushes the open page before leaving it
   search.addEventListener("input", () => renderGrid());
 
@@ -843,13 +849,6 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
       d.deleted = true; await saveDoc(d); leave = null; showGrid();
     } }, "Delete page");
     // ---- The recording: playback lights up the lines written at that moment; Select mode plays from a line.
-    const insertDraft = (md: string) => {
-      const { lines } = rt.scan(body);
-      while (lines.length && !rt.lineText(lines[lines.length - 1]).trim() && !lines[lines.length - 1].m) lines.pop();
-      const keep = lines.length ? [...lines, { kind: "p" as const, runs: [] }] : [];
-      rt.render(body, [...keep, ...rt.parseMd(md)]);
-      sync(); save(true); record("insert");
-    };
     const heard = (t: number, playing: boolean) => {
       const on = playing || t > 0;
       for (const b of Array.from(body.children) as HTMLElement[]) {
@@ -861,7 +860,7 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
       body.contentEditable = on ? "false" : "true";
       if (on) body.blur();
     };
-    pageHooks = { heard, selectMode, insertDraft };
+    pageHooks = { heard, selectMode };
     body.addEventListener("click", (e) => {
       if (!audio.selecting()) return;
       let b = (e.target as HTMLElement).closest<HTMLElement>(".nb-text > *");
@@ -883,7 +882,6 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
       save(true);
     }, { signal: stopListening.signal });
     audio.setDoc(d.id);
-    placeDrafts(d.id);
     leave = () => {
       if (timer) save(true); scheduleTags(d, true); stopListening.abort();
       pageHooks = null; audio.setSelecting(false); audio.setDoc(null);
@@ -911,24 +909,6 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
     if (fresh) save(true);
     return { sheet: h("div", { class: "nb-sheet" }, page), focus: () => (fresh ? titleIn : body).focus({ preventScroll: true }) };
   }
-
-  /** Notes drafted from a recording go at the end of their page, once (and undo like any other edit). */
-  async function placeDrafts(docId: string) {
-    for (const p of await R.pendingDrafts(docId)) {
-      if (!(await R.claimDraft(p.id, p.upto)) || !p.draft.trim()) continue;
-      const md = `# ${p.first ? "Notes from the recording" : "Notes from the recording, continued"}\n${p.draft.replace(/^# /gm, "## ")}`;
-      if (current?.id === docId && pageHooks) { pageHooks.insertDraft(md); continue; }
-      const doc = (await allDocs("notebook")).find((x) => x.id === docId);
-      if (!doc) continue;
-      doc.body = doc.body.trim() ? `${doc.body.replace(/\s+$/, "")}\n\n${md}` : md;
-      await saveDoc(doc);
-    }
-  }
-  const onDraft = (e: Event) => {
-    if (!pane.isConnected) { window.removeEventListener("qt-rec-draft", onDraft); return; }
-    placeDrafts((e as CustomEvent).detail.docId);
-  };
-  window.addEventListener("qt-rec-draft", onDraft);
 
   await renderGrid();
   window.addEventListener("qt-docs-changed", () => renderGrid());

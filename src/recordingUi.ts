@@ -6,6 +6,7 @@
 // A page's recordings play as one timeline, in the order they were made.
 import { h } from "./ui";
 import * as R from "./recorder";
+import * as rt from "./richtext";
 
 const MIC = `<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><rect x="7.2" y="2.6" width="5.6" height="9.6" rx="2.8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4.6 9.6a5.4 5.4 0 0 0 10.8 0M10 15v2.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
 const REC = `<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="10" r="5.2" fill="currentColor"/></svg>`;
@@ -16,6 +17,9 @@ const BACK15 = `<svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="tru
 const FWD15 = `<svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><g transform="matrix(-1 0 0 1 24 0)"><path d="M5.2 8.6A8 8 0 1 1 4 12.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M4.4 4.4v4.4h4.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><text x="11.6" y="15.6" text-anchor="middle" font-size="7.4" font-weight="600" font-family="system-ui, sans-serif" fill="currentColor">15</text></svg>`;
 const SELECT = `<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="M5 3.5 15 9.2l-4.3 1.1-2.2 4.2z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
 const HIDE = `<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="m5 12.5 5-5 5 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const MENU = `<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M5 6.5h10M5 10h10M5 13.5h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+const COPY = `<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><rect x="7" y="7" width="9.5" height="9.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M13 7V5a1.5 1.5 0 0 0-1.5-1.5h-6A1.5 1.5 0 0 0 4 5v6.5A1.5 1.5 0 0 0 5.5 13H7" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>`;
+const CHECK = `<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="m5 10.5 3.2 3.2L15 6.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const LEAD_IN = 5;   // seconds before the moment a line was written, so you hear what prompted it
 
 interface Part { recId: string; idx: number; path: string; start: number; dur: number }
@@ -23,6 +27,8 @@ interface Part { recId: string; idx: number; path: string; start: number; dur: n
 export interface NotebookAudio {
   control: HTMLElement;
   bar: HTMLElement;
+  /** The transcript / notes window (placed in the notebook pane). */
+  panel: HTMLElement;
   /** The page now open (null when none). */
   setDoc(id: string | null): void;
   /** A line's mark ("<recording>@<seconds>") → its place on the page's timeline. */
@@ -35,6 +41,8 @@ export interface NotebookAudio {
 
 export function notebookAudio(opts: {
   beforeStart: () => Promise<void>;
+  /** Notes generated for the open page are kept with the page. */
+  notes: { get(): { md: string; parts: number } | null; set(md: string, parts: number): void };
   onTime: (t: number, playing: boolean) => void;
   onSelectMode: (on: boolean) => void;
 }): NotebookAudio {
@@ -113,12 +121,17 @@ export function notebookAudio(opts: {
     title: "Select: tap a line of your notes to hear the moment you wrote it (Esc to finish)",
     onclick: () => api.setSelecting(!selecting) }, h("span", { html: SELECT }), h("span", { class: "nb-pb-select-l" }, "Select"));
   const hint = h("span", { class: "nb-pb-hint", "aria-live": "polite" });
-  const bar = h("div", { class: "nb-pb", role: "region", "aria-label": "Recording playback", hidden: true },
+  const menuBtn = h("button", { class: "nb-pb-menu", type: "button", "aria-label": "Transcript and notes", title: "Transcript and notes", "aria-expanded": "false", "aria-haspopup": "dialog",
+    html: MENU, onclick: () => (panel.hidden ? openPanel() : closePanel()) });
+  const strip = h("div", { class: "nb-pb", role: "region", "aria-label": "Recording playback" },
     playBtn,
     ib(BACK15, "Back 15 seconds", () => seek(now() - 15, !audio.paused)),
     ib(FWD15, "Forward 15 seconds", () => seek(now() + 15, !audio.paused)),
-    timeEl, track, totalEl, hint, selectBtn,
+    timeEl, track, totalEl, hint, selectBtn, menuBtn,
     ib(HIDE, "Hide playback", () => hideBar(), "hide"));
+  // The bar slides down from under the top bar, and back up when hidden.
+  const bar = h("div", { class: "nb-pb-wrap", inert: true }, h("div", { class: "nb-pb-clip" }, strip));
+  let open = false;
   function paintTime() {
     const t = now();
     timeEl.textContent = R.fmtClock(t);
@@ -135,13 +148,113 @@ export function notebookAudio(opts: {
     totalEl.textContent = R.fmtClock(total);
     paintTime();
   }
-  function showBar() { bar.hidden = false; paintBar(); paintControl(); }
-  function hideBar() { bar.hidden = true; api.setSelecting(false); paintControl(); }
+  function showBar() { open = true; bar.classList.add("open"); bar.inert = false; paintBar(); paintControl(); }
+  function hideBar() { open = false; bar.classList.remove("open"); bar.inert = true; api.setSelecting(false); closePanel(); paintControl(); }
   function status(msg: string) {
     hint.textContent = msg;
     setTimeout(() => { if (hint.textContent === msg) hint.textContent = selecting ? "Tap a line" : ""; }, 3000);
   }
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && selecting) { e.preventDefault(); api.setSelecting(false); } });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if (!panel.hidden) { e.preventDefault(); closePanel(); menuBtn.focus(); }
+    else if (selecting) { e.preventDefault(); api.setSelecting(false); }
+  });
+
+  // ---------------------------------------------------------------- transcript / notes window
+  let tab: "transcript" | "notes" = "transcript";
+  let generating = false, genError = "";
+  const tabBtn = (k: typeof tab, label: string) => h("button", { class: "nb-pn-tab", type: "button", role: "tab", "data-k": k, onclick: () => { tab = k; paintPanel(); } }, label);
+  const tabs = h("div", { class: "nb-pn-tabs", role: "tablist" }, tabBtn("transcript", "Transcript"), tabBtn("notes", "Notes"));
+  const copyBtn = h("button", { class: "nb-pn-icon", type: "button", "aria-label": "Copy text", title: "Copy text", html: COPY, onclick: () => copy() });
+  const pnBody = h("div", { class: "nb-pn-body" });
+  const panel = h("div", { class: "nb-pn", role: "dialog", "aria-label": "Transcript and notes", hidden: true },
+    h("header", { class: "nb-pn-head" }, tabs, h("span", { class: "grow" }), copyBtn,
+      h("button", { class: "nb-pn-icon", type: "button", "aria-label": "Close", title: "Close", onclick: () => closePanel() }, "×")),
+    pnBody);
+  let closeT = 0;
+  function openPanel() {
+    clearTimeout(closeT);
+    panel.hidden = false;
+    const par = panel.parentElement;
+    if (par) panel.style.top = `${Math.round(bar.getBoundingClientRect().bottom - par.getBoundingClientRect().top + 8)}px`;
+    menuBtn.setAttribute("aria-expanded", "true");
+    paintPanel();
+    requestAnimationFrame(() => panel.classList.add("in"));
+  }
+  function closePanel() {
+    if (panel.hidden) return;
+    panel.classList.remove("in");
+    menuBtn.setAttribute("aria-expanded", "false");
+    closeT = window.setTimeout(() => { panel.hidden = true; }, 220);
+  }
+  document.addEventListener("pointerdown", (e) => {
+    if (!panel.hidden && !panel.contains(e.target as Node) && !menuBtn.contains(e.target as Node)) closePanel();
+  });
+  const timeline = () => recs.flatMap((r) => [...r.segments].sort((a, b) => a.idx - b.idx).map((s) => ({ s, off: offsets.get(r.id) ?? 0 })));
+  const transcriptParas = () => paragraphs(timeline());
+  const savedNotes = (): { md: string; parts: number } | null => {
+    const n = opts.notes.get();
+    if (n?.md) return n;
+    // Notes made before they were kept with the page.
+    const old = recs.map((r) => r.draft ?? "").filter((x) => x.trim());
+    return old.length ? { md: old.join("\n\n"), parts: parts.length } : null;
+  };
+  function paintPanel() {
+    if (panel.hidden) return;
+    tabs.querySelectorAll<HTMLElement>(".nb-pn-tab").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.k === tab)));
+    const segs = timeline().map((x) => x.s);
+    const done = segs.filter((s) => s.status === "done").length;
+    const complete = segs.length > 0 && done === segs.length;
+    if (tab === "transcript") {
+      const paras = transcriptParas();
+      copyBtn.hidden = !paras.length;
+      if (!paras.length) {
+        pnBody.replaceChildren(h("p", { class: "nb-pn-empty" }, R.liveRecording()?.docId === docId ? "The transcript appears a few minutes into the recording."
+          : segs.length ? `Transcribing… ${done} of ${segs.length}` : "No transcript yet."));
+        return;
+      }
+      pnBody.replaceChildren(...kids(h("div", { class: "nb-pn-tx" }, ...paras.map(([t, text]) => h("p", {},
+        h("button", { class: "nb-ts", type: "button", title: "Move playback here", onclick: () => seek(t, !audio.paused) }, R.fmtClock(t)), " ", text))),
+        complete ? null : h("p", { class: "nb-pn-empty" }, `Transcribing… ${done} of ${segs.length}`)));
+      return;
+    }
+    const n = savedNotes();
+    copyBtn.hidden = !n || generating;
+    const gen = (label: string, cls: string) => h("button", { class: cls, type: "button", disabled: generating || !complete,
+      title: complete ? "" : "Waiting for the transcript to finish", onclick: () => makeNotes() },
+      generating ? h("span", { class: "nb-spin", "aria-hidden": "true" }) : null, generating ? "Generating notes…" : label);
+    if (n && !generating) {
+      const view = h("div", { class: "nb-text nb-pn-notes" });
+      rt.render(view, rt.parseMd(n.md));
+      rt.measureHang(view);
+      pnBody.replaceChildren(...kids(view, n.parts < parts.length && complete
+        ? h("div", { class: "nb-pn-foot" }, h("span", { class: "muted" }, "The recording has grown since these notes were made."), gen("Update notes", "ghost small")) : null));
+      return;
+    }
+    pnBody.replaceChildren(h("div", { class: "nb-pn-gen" }, gen("Generate notes", "primary"),
+      genError ? h("p", { class: "nb-pn-err" }, genError) : !complete && segs.length ? h("p", { class: "nb-pn-empty" }, `Notes can be made once the transcript is finished (${done} of ${segs.length}).`) : null));
+  }
+  async function makeNotes() {
+    if (!docId || generating) return;
+    generating = true; genError = ""; paintPanel();
+    const id = docId, count = parts.length;
+    try {
+      const md = await R.generateNotes(id, recs.map((r) => r.id));
+      if (id === docId) opts.notes.set(md || "(The recording had no speech to summarize.)", count);
+    } catch (e) { genError = (e as Error).message || "Couldn't make the notes just now."; }
+    generating = false;
+    paintPanel();
+  }
+  async function copy() {
+    const text = tab === "transcript" ? transcriptParas().map(([, t]) => t).join("\n\n") : rt.stripMd(savedNotes()?.md ?? "");
+    if (!text) return;
+    try { await navigator.clipboard.writeText(text); } catch {
+      const ta = h("textarea", { style: "position:fixed;opacity:0" }) as HTMLTextAreaElement;
+      ta.value = text; document.body.append(ta); ta.select(); document.execCommand("copy"); ta.remove();
+    }
+    copyBtn.innerHTML = CHECK; copyBtn.classList.add("done"); copyBtn.setAttribute("aria-label", "Copied");
+    setTimeout(() => { copyBtn.innerHTML = COPY; copyBtn.classList.remove("done"); copyBtn.setAttribute("aria-label", "Copy text"); }, 1400);
+  }
 
   // ---------------------------------------------------------------- the control in the top bar
   const control = h("div", { class: "nb-recbar" });
@@ -193,11 +306,11 @@ export function notebookAudio(opts: {
       nextIdx: Math.max(-1, ...lastParts.map((p) => p.idx)) + 1,
     };
     const playing = !audio.paused;
+    const label = open ? (playing ? "Pause" : "Play the recording") : "Show playback";
     control.replaceChildren(
       ...[busyDot()].filter((x): x is HTMLElement => !!x),
-      h("button", { class: `nb-rec-btn play${playing ? " on" : ""}`, type: "button", title: playing ? "Pause" : "Play the recording",
-        "aria-label": playing ? "Pause the recording" : "Play the recording", html: playing ? PAUSE : PLAY,
-        onclick: () => { if (bar.hidden) { showBar(); if (audio.paused) togglePlay(); } else togglePlay(); } }),
+      h("button", { class: `nb-rec-btn play${playing ? " on" : ""}`, type: "button", title: label, "aria-label": label, html: playing ? PAUSE : PLAY,
+        onclick: () => { if (!open) showBar(); else togglePlay(); } }),
       h("button", { class: "nb-rec-btn rec", type: "button", title: "Record more (adds to the end of this recording)", "aria-label": "Record more, continuing the recording",
         html: REC, disabled: !R.canRecord(), onclick: () => start(cont) }));
   }
@@ -235,16 +348,17 @@ export function notebookAudio(opts: {
     }
     parts = ps; total = off;
     if (playingKey) cur = parts.findIndex((p) => `${p.recId}:${p.idx}` === playingKey);
-    paintControl(); paintBar();
+    paintControl(); paintBar(); paintPanel();
     // Another device may be doing the transcribing: look again while anything is unfinished.
     if (recs.some((r) => r.status !== "done" || r.pendingParts || r.segments.some((s) => s.status !== "done"))) poll = window.setTimeout(refresh, 8000);
   }
   R.onRecordings(() => refresh());
 
   const api: NotebookAudio = {
-    control, bar,
+    control, bar, panel,
     setDoc(id) {
       if (id === docId) return;
+      closePanel(); tab = "transcript"; genError = "";
       stopAudio(); hideBar();
       docId = id;
       recs = []; parts = []; total = 0; offsets = new Map();
@@ -258,12 +372,12 @@ export function notebookAudio(opts: {
     seekMark(m) {
       const t = api.markTime(m);
       if (t === null) { status("That line's recording isn't here."); return; }
-      if (bar.hidden) showBar();
+      if (!open) showBar();
       seek(Math.max(0, t - LEAD_IN), true);
     },
     selecting: () => selecting,
     setSelecting(on) {
-      on = on && !bar.hidden;
+      on = on && open;
       if (on === selecting) return;
       selecting = on;
       selectBtn.setAttribute("aria-pressed", String(on));
@@ -273,6 +387,26 @@ export function notebookAudio(opts: {
     },
   };
   return api;
+}
+
+const kids = (...xs: (Node | null)[]) => xs.filter((x): x is Node => !!x);
+
+/** Transcript paragraphs of about 45 seconds each (overlapping words between parts removed). */
+function paragraphs(segs: { s: R.RecSegment; off: number }[]): [number, string][] {
+  const out: [number, string][] = [];
+  let cur = "", at = -1, lastEnd = -1;
+  for (const { s, off } of segs) {
+    const timed = s.timed ?? (s.text ? [[s.start_s, s.start_s + s.dur_s, s.text]] as [number, number, string][] : []);
+    for (const [a0, b0, t] of timed) {
+      const a = a0 + off, b = b0 + off;
+      if (b <= lastEnd + .2) continue;
+      if (at < 0) at = a;
+      cur += (cur ? " " : "") + t; lastEnd = b;
+      if (b - at > 45 && /[.?!]["”']?$/.test(t)) { out.push([at, cur]); cur = ""; at = -1; }
+    }
+  }
+  if (cur) out.push([at, cur]);
+  return out;
 }
 
 const once = (t: EventTarget, ev: string, ms = 8000) => new Promise<void>((res) => {

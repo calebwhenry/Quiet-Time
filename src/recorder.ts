@@ -269,35 +269,20 @@ async function step(recId: string) {
   }
   const stopped = !r || r.state === "stopped";
   if (!stopped || live?.rec.id === recId) return;
-  const { data: row } = await sb.from("recordings").select("drafted_parts").eq("id", recId).maybeSingle();
-  const parts = (segs ?? []).length ? Math.max(...(segs ?? []).map((x: any) => x.idx)) + 1 : 0;
-  if (row && parts > (row.drafted_parts ?? 0)) await draft(recId);
+  // Transcribed and safely in the cloud: the copy on this device can go (notes are made only on request).
   if (r && !r.done) { r.done = true; await putRec(r); }
 }
 const round = (x: number) => Math.round(x * 100) / 100;
 
-/** Draft (or redraft) notes from the transcript. The notebook page supplies its title, speaker and typed notes. */
+/** Notes are drafted only when asked; the notebook page supplies its title, speaker and typed notes. */
 let pageContext: (docId: string) => Promise<{ title: string; speaker: string; notes: string } | null> = async () => null;
 export function setPageContext(fn: typeof pageContext) { pageContext = fn; }
-export async function draft(recId: string) {
-  const { data: row } = await sb.from("recordings").select("doc_id").eq("id", recId).maybeSingle();
-  const ctx = row ? await pageContext(row.doc_id) : null;
-  const d = await callFn({ mode: "draft", recording_id: recId, title: ctx?.title ?? "", speaker: ctx?.speaker ?? "", notes: ctx?.notes ?? "" });
-  emit();
-  if (row && (d.title || d.speaker)) window.dispatchEvent(new CustomEvent("qt-rec-suggest", { detail: { docId: row.doc_id, title: d.title ?? "", speaker: d.speaker ?? "" } }));
-  if (row) window.dispatchEvent(new CustomEvent("qt-rec-draft", { detail: { docId: row.doc_id } }));
-}
-/** Drafts written but not yet added to their page. */
-export async function pendingDrafts(docId: string): Promise<{ id: string; draft: string; upto: number; first: boolean }[]> {
-  if (!navigator.onLine) return [];
-  const { data } = await sb.from("recordings").select("id,draft,drafted_parts,inserted_parts").eq("doc_id", docId).order("started_at");
-  return (data ?? []).filter((r: any) => r.drafted_parts > r.inserted_parts)
-    .map((r: any) => ({ id: r.id, draft: r.draft ?? "", upto: r.drafted_parts, first: r.inserted_parts === 0 }));
-}
-/** Claim a draft for adding to the page, so two devices never both add it. */
-export async function claimDraft(recId: string, upto: number): Promise<boolean> {
-  const { data } = await sb.from("recordings").update({ inserted_parts: upto }).eq("id", recId).lt("inserted_parts", upto).select("id");
-  return !!data?.length;
+export async function generateNotes(docId: string, recIds: string[]): Promise<string> {
+  const ctx = await pageContext(docId);
+  const d = await callFn({ mode: "draft", recording_id: recIds[recIds.length - 1], recording_ids: recIds,
+    title: ctx?.title ?? "", speaker: ctx?.speaker ?? "", notes: ctx?.notes ?? "" });
+  if (d.title || d.speaker) window.dispatchEvent(new CustomEvent("qt-rec-suggest", { detail: { docId, title: d.title ?? "", speaker: d.speaker ?? "" } }));
+  return String(d.draft ?? "");
 }
 
 /** Everything known about a page's recordings: the cloud's transcripts plus anything still on this device. */
