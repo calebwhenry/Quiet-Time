@@ -10,6 +10,7 @@ import { refsText } from "./notes";
 import { setAssistantContext, suggestTags } from "./assistant";
 import { onSpace, onEnter, onTab, onBackspace, onShiftEnter } from "./bullets";
 import * as rt from "./richtext";
+import { isPhone } from "./mobile";
 import * as R from "./recorder";
 import { notebookAudio } from "./recordingUi";
 import { openQuickAsk } from "./quickask";
@@ -33,6 +34,8 @@ export const isStudyOpen = (which: Pane) => openPanes().includes(which);
 export async function studyPage(root: HTMLElement, params: URLSearchParams, plan: Plan | null) {
   let panes = ORDER.filter((p) => (params.get("p") ?? "bible").split(",").includes(p));
   if (!panes.length) panes = ["bible"];
+  // Phones show one at a time (the tab bar switches between them).
+  if (isPhone() && panes.length > 1) panes = [((params.get("p") ?? "bible").split(",")[0] as Pane) === "notebook" ? "notebook" : "bible"];
   root.classList.add("fill-root");
   const close = (p: Pane) => { location.hash = `#/study?p=${panes.filter((x) => x !== p).join(",")}`; };
   const both = panes.length === 2;
@@ -66,7 +69,13 @@ export async function studyPage(root: HTMLElement, params: URLSearchParams, plan
 
   const els: Partial<Record<Pane, HTMLElement>> = {};
   let bible: Awaited<ReturnType<typeof biblePane>> | null = null;
-  if (panes.includes("bible")) { bible = await biblePane(plan, both ? () => close("bible") : null, showPlace); els.bible = bible.el; }
+  if (panes.includes("bible")) {
+    bible = await biblePane(plan, both ? () => close("bible") : null, showPlace);
+    els.bible = bible.el;
+    // Opened at a passage (e.g. today's reading from the home page on a phone).
+    const r = Number(params.get("r"));
+    if (r) { const { b, c } = splitId(r); bible.goto({ s: r, e: vid(b, c, lastVerse(b, c)) }); }
+  }
   // With the Bible beside it, a reference typed in the notebook turns the Bible to that passage.
   if (panes.includes("notebook")) els.notebook = await notebookPane(both ? () => close("notebook") : null, bible ? (r) => bible!.goto(r) : null);
 
@@ -152,6 +161,13 @@ async function biblePane(plan: Plan | null, onClose: (() => void) | null, onPlac
   const footPrev = h("button", { class: "bb-foot prev", type: "button", onclick: () => go(-1) });
   const footNext = h("button", { class: "bb-foot next", type: "button", onclick: () => go(1) });
   const scroller = h("div", { class: "bb-scroll" }, h("article", { class: "bb-page" }, title, text, h("nav", { class: "bb-foot-nav", "aria-label": "Chapters" }, footPrev, footNext)));
+  // On touch screens, a sideways swipe turns the chapter.
+  let sx = 0, sy = 0, st = 0;
+  scroller.addEventListener("touchstart", (e) => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY; st = Date.now(); }, { passive: true });
+  scroller.addEventListener("touchend", (e) => {
+    const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+    if (Date.now() - st < 600 && Math.abs(dx) > 70 && Math.abs(dx) > 2.2 * Math.abs(dy) && !getSelection()?.toString()) go(dx < 0 ? 1 : -1);
+  }, { passive: true });
   const pane = h("section", { class: "study-pane bible-pane", "data-pane": "bible", "aria-label": "Bible" },
     h("header", { class: "pane-bar" },
       h("span", { class: "pane-name" }, "Bible"),

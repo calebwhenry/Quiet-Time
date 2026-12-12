@@ -4,6 +4,7 @@ import "@fontsource-variable/inter";
 import "@fontsource-variable/source-serif-4/opsz.css";
 import "@fontsource-variable/source-serif-4/opsz-italic.css";
 import "./style.css";
+import "./mobile.css";
 import { sb, configured } from "./supabase";
 import { initStore, loadPlan, pullDocs, type Plan } from "./store";
 import { renderWorkspace } from "./workspace";
@@ -15,6 +16,7 @@ import { mountRecordingIndicator } from "./recordingUi";
 import { initRecordings } from "./recorder";
 import { h } from "./ui";
 import { startActivity } from "./activity";
+import { isPhone, mountMobileNav } from "./mobile";
 
 const root = document.getElementById("app")!;
 document.documentElement.dataset.theme = localStorage.getItem("qt-theme") ??
@@ -30,6 +32,12 @@ async function route() {
   window.scrollTo(0, 0);
   root.classList.remove("fill-root");
   if (parts[0] !== "day") setAssistantContext({ page: parts[0] || "home" });
+  // Phones are for reading: a day's typing opens its passage in the Bible instead.
+  if (parts[0] === "day" && plan && isPhone()) {
+    const d = plan.days[Math.min(Math.max(Number(parts[1]) || 1, 1), plan.days.length) - 1];
+    location.replace(`#/study?p=bible${d?.[0] ? `&r=${d[0].start_id}` : ""}`);
+    return;
+  }
   try {
     if (parts[0] === "day" && plan) await renderWorkspace(root, plan, Number(parts[1]), params.get("v") ? Number(params.get("v")) : undefined);
     else if (parts[0] === "notes") await notesPage(root, params);
@@ -51,6 +59,7 @@ async function start() {
   startActivity();
   mountAssistant();
   mountRecordingIndicator();
+  mountMobileNav();
   initRecordings();
   plan = await loadPlan();
   pullDocs("notes").catch(() => {});

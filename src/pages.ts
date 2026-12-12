@@ -199,7 +199,7 @@ export function settingsPage(root: HTMLElement) {
       h("p", { class: "small" }, "Adds verses, notes and sermons from a backup that are missing here. It never overwrites existing text."),
       h("div", { class: "row" }, file, h("button", { onclick: restore }, "Restore"))),
     status,
-    h("section", { class: "card" }, h("h3", {}, "Keyboard"),
+    h("section", { class: "card desktop-only" }, h("h3", {}, "Keyboard"),
       h("ul", { class: "small" },
         h("li", {}, "Enter: next verse · Shift-Enter: line break (poetry)"),
         h("li", {}, "Backspace at the start of a verse: previous verse"),
