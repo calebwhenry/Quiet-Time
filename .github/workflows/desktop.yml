@@ -1,0 +1,52 @@
+name: Mac app
+# Builds Quiet Time for the Mac (Apple Silicon and Intel in one app) and publishes a .dmg on the
+# repository's Releases page. Runs when a version tag like v1.0.1 is pushed, or by hand from the Actions tab.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to publish (e.g. 1.0.1)"
+        required: true
+permissions:
+  contents: write
+jobs:
+  mac:
+    runs-on: macos-latest
+    env:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: "aarch64-apple-darwin,x86_64-apple-darwin" }
+      - uses: swatinem/rust-cache@v2
+        with: { workspaces: "src-tauri -> target" }
+      - run: npm ci
+      - run: npm test
+      - name: Set the version (and turn on self-updates when the signing key is configured)
+        run: |
+          V="${{ github.event.inputs.version }}"; [ -z "$V" ] && V="${GITHUB_REF_NAME#v}"
+          echo "APP_VERSION=$V" >> "$GITHUB_ENV"
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then echo "HAS_KEY=true" >> "$GITHUB_ENV"; else echo "HAS_KEY=false" >> "$GITHUB_ENV"; fi
+          node -e '
+            const fs = require("fs"), f = "src-tauri/tauri.conf.json", c = JSON.parse(fs.readFileSync(f, "utf8"));
+            c.version = process.env.APP_VERSION;
+            c.bundle.createUpdaterArtifacts = !!process.env.TAURI_SIGNING_PRIVATE_KEY;
+            fs.writeFileSync(f, JSON.stringify(c, null, 2));'
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: v${{ env.APP_VERSION }}
+          releaseName: Quiet Time ${{ env.APP_VERSION }}
+          releaseBody: |
+            **Install:** open the .dmg and drag Quiet Time into Applications.
+            **First launch:** the app isn't from the App Store, so macOS asks once. Right-click Quiet Time in Applications → Open → Open (or System Settings → Privacy & Security → Open Anyway).
+          releaseDraft: false
+          prerelease: false
+          includeUpdaterJson: ${{ env.HAS_KEY == 'true' }}
+          args: --target universal-apple-darwin

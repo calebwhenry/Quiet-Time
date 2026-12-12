@@ -66,3 +66,27 @@ export function stripDeadKey(el: HTMLTextAreaElement | HTMLInputElement, e: Even
   deadUntil = 0;
   return true;
 }
+
+// ---------------------------------------------------------------- in-app dialogs
+// Used instead of the browser's confirm()/alert(), so they look like the rest of the app and also work in the Mac app.
+export function ask(message: string, opts: { ok?: string; cancel?: string; danger?: boolean } = {}): Promise<boolean> {
+  return new Promise((resolve) => {
+    const okBtn = h("button", { class: opts.danger ? "primary danger-fill" : "primary", type: "button", value: "ok" }, opts.ok ?? "OK");
+    const cancelBtn = h("button", { class: "ghost", type: "button", value: "cancel" }, opts.cancel ?? "Cancel");
+    const dlg = h("dialog", { class: "qt-dialog" },
+      h("p", { class: "qt-dialog-msg" }, message),
+      h("div", { class: "qt-dialog-actions" }, ...(opts.cancel === "" ? [] : [cancelBtn]), okBtn)) as HTMLDialogElement;
+    let result = false;
+    const done = (v: boolean) => { result = v; dlg.classList.remove("in"); setTimeout(() => dlg.close(), 160); };
+    okBtn.addEventListener("click", () => done(true));
+    cancelBtn.addEventListener("click", () => done(false));
+    dlg.addEventListener("cancel", (e) => { e.preventDefault(); done(false); });
+    dlg.addEventListener("click", (e) => { if (e.target === dlg) done(false); });
+    dlg.addEventListener("close", () => { dlg.remove(); resolve(result); });
+    document.body.append(dlg);
+    dlg.showModal();
+    requestAnimationFrame(() => dlg.classList.add("in"));
+    (opts.danger ? cancelBtn : okBtn).focus();
+  });
+}
+export const tell = (message: string) => ask(message, { cancel: "" }).then(() => {});

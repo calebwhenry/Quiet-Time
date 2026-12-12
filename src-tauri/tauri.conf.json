@@ -1,0 +1,47 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Quiet Time",
+  "version": "1.0.0",
+  "identifier": "app.quiettime.desktop",
+  "build": {
+    "frontendDist": "../dist",
+    "devUrl": "http://localhost:5173",
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Quiet Time",
+        "width": 1440,
+        "height": 920,
+        "minWidth": 980,
+        "minHeight": 640,
+        "center": true,
+        "dragDropEnabled": false
+      }
+    ],
+    "security": { "csp": null }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app", "dmg"],
+    "category": "public.app-category.lifestyle",
+    "shortDescription": "Type the Bible, take notes, study.",
+    "copyright": "© 2026 Quiet Time",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.png"],
+    "createUpdaterArtifacts": false,
+    "macOS": {
+      "minimumSystemVersion": "12.0",
+      "signingIdentity": "-",
+      "dmg": { "windowSize": { "width": 600, "height": 380 } }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDZCNjRGRTRENDE2NjUzRTYKUldUbVUyWkJUZjVrYSt5c3J1V0tETE4xTlFZWHRGbU4rUVljb2tmZnpxdzBSM25oOFEvZ2lHaXoK",
+      "endpoints": ["https://github.com/calebwhenry/Quiet-Time/releases/latest/download/latest.json"]
+    }
+  }
+}

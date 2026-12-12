@@ -6,6 +6,7 @@
 // transcribed one by one while the sermon is still going; when the recording stops and every part has a
 // transcript, notes are drafted from it. Everything after capture is retried until it succeeds.
 import { sb } from "./supabase";
+import { keepAwake as macAwake } from "./desktop";
 
 export const SEG_S = Number(localStorage.getItem("qt-rec-seg") || 300);   // seconds per part
 const BITRATE = 24_000;
@@ -173,6 +174,7 @@ function rollover(l: Live, t: number) {
   const timer = window.setTimeout(end, 400);
 }
 async function keepAwake(l: Live) {
+  macAwake(true);
   try { l.wake = await (navigator as any).wakeLock?.request("screen"); } catch { /* not supported or refused */ }
 }
 // The screen lock is dropped when the tab is hidden; take it again on return.
@@ -203,6 +205,7 @@ export async function stopRecording() {
   l.stream.getTracks().forEach((tr) => tr.stop());
   try { await l.ctx?.close(); } catch { /* ignore */ }
   try { await l.wake?.release(); } catch { /* ignore */ }
+  macAwake(false);
   l.rec.state = "stopped";
   await putRec(l.rec);
   emit();

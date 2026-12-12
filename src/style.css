@@ -319,3 +319,15 @@ pre { white-space: pre-wrap; }
 #app.fill-root > .workspace, #app.fill-root > .map-page { flex: 1; min-height: 0; height: auto !important; }
 html:has(#app.fill-root), html:has(#app.fill-root) body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 .panel { overscroll-behavior: contain; }
+
+/* ---------- In-app dialogs (ask / tell in ui.ts) ---------- */
+.qt-dialog { width: min(24rem, calc(100vw - 2rem)); padding: 1.4rem 1.4rem 1.1rem; border: 1px solid color-mix(in srgb, var(--line) 80%, transparent); border-radius: 20px;
+  background: var(--panel); color: var(--ink); box-shadow: 0 30px 80px rgba(30, 24, 12, .22), 0 4px 14px rgba(30, 24, 12, .08);
+  opacity: 0; transform: translateY(8px) scale(.98); transition: opacity .16s ease, transform .22s cubic-bezier(.32, .72, 0, 1); }
+.qt-dialog.in { opacity: 1; transform: none; }
+.qt-dialog::backdrop { background: rgba(20, 16, 10, .28); }
+[data-theme="dark"] .qt-dialog { box-shadow: 0 30px 80px rgba(0, 0, 0, .55); }
+.qt-dialog-msg { margin: 0 0 1.2rem; font: 1.02rem/1.5 var(--serif); }
+.qt-dialog-actions { display: flex; justify-content: flex-end; gap: .5rem; }
+.qt-dialog-actions button { min-width: 5.5rem; }
+button.primary.danger-fill { background: var(--err); border-color: var(--err); color: #fff; }

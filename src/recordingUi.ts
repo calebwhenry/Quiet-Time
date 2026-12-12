@@ -4,9 +4,10 @@
 //   • Play reveals a slim scrubber under the bar: play/pause, back 15 s, forward 15 s, Select, hide.
 //   • Select mode: tapping a line of notes jumps the recording to when that line was written.
 // A page's recordings play as one timeline, in the order they were made.
-import { h } from "./ui";
+import { h, tell } from "./ui";
 import * as R from "./recorder";
 import * as rt from "./richtext";
+import { isDesktop } from "./desktop";
 
 const MIC = `<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><rect x="7.2" y="2.6" width="5.6" height="9.6" rx="2.8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4.6 9.6a5.4 5.4 0 0 0 10.8 0M10 15v2.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
 const REC = `<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="10" r="5.2" fill="currentColor"/></svg>`;
@@ -288,7 +289,11 @@ export function notebookAudio(opts: {
     if (!docId) { control.replaceChildren(); return; }
     const start = async (cont?: R.Continue) => {
       try { await opts.beforeStart(); stopAudio(); hideBar(); await R.startRecording(docId!, cont); }
-      catch (e) { alert((e as Error).name === "NotAllowedError" ? "Microphone access was blocked. Allow it in your browser's site settings to record." : (e as Error).message); }
+      catch (e) {
+        tell((e as Error).name === "NotAllowedError"
+          ? (isDesktop ? "Microphone access is turned off for Quiet Time. Turn it on in System Settings → Privacy & Security → Microphone." : "Microphone access was blocked. Allow it in your browser's site settings to record.")
+          : (e as Error).message);
+      }
     };
     if (!parts.length) {
       control.replaceChildren(h("button", { class: "ghost small nb-rec-start", type: "button", title: "Record this sermon while you take notes", disabled: !R.canRecord(),

@@ -114,6 +114,15 @@ On a notebook page, **Record** (top bar) captures the sermon while you type: mon
 - iPad: keep Quiet Time in front while recording; Safari stops the microphone when you switch apps or lock the screen (the screen is kept awake while recording).
 - Supabase's free tier has 1 GB of file storage (~90 hours of sermons). **Delete recording** removes the audio and transcript and keeps your notes.
 
+## Mac app
+
+`src-tauri/` wraps the same app in a native Mac window ([Tauri 2](https://tauri.app), using the Mac's built-in WebKit), so it is the website feature for feature, with its files bundled inside. The shell adds a native Save dialog for exports, opens outside links in the browser, keeps the Mac awake while recording, asks for the microphone, and checks GitHub for updates at launch.
+
+- **Build:** push a tag like `v1.0.1` (or run *Mac app* from the Actions tab). GitHub's macOS runner builds a universal (Apple Silicon + Intel) `Quiet Time_<version>_universal.dmg` and attaches it to a Release.
+- **First launch:** the app is ad-hoc signed, not notarized, so macOS asks once: right-click → Open → Open (or System Settings → Privacy & Security → Open Anyway).
+- **Updates:** with the repository secret `TAURI_SIGNING_PRIVATE_KEY` set (the private half of the key whose public half is in `tauri.conf.json`), releases also carry `latest.json` and the app offers to update itself. Without it, install new .dmgs by hand.
+- **Local build on a Mac:** `npm ci && npm run tauri build -- --target universal-apple-darwin` (needs Rust and Xcode command-line tools).
+
 ## Backups
 Backup page → **Full backup (JSON)** and **Readable copy (Markdown)**. Restore adds missing items and never overwrites.
 The Supabase free tier pauses projects after ~1 week of inactivity and has no downloadable backups, so export regularly.

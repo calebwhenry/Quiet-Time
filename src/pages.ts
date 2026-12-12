@@ -3,6 +3,7 @@ import { allDocs, newDoc, getTx, todayDay, flush, saveTx, saveDoc, type Plan, ty
 import * as idb from "./idb";
 import { verseIdsInRange, parseRefs, BOOK_NAMES, splitId, formatRange } from "./books";
 import { h, fmtDate, addDays } from "./ui";
+import { isDesktop, saveText } from "./desktop";
 import { shell, securityCard } from "./home";
 import SEGMENTS from "./data/segments.json";
 import { docEditor, noteCard, searchNotes, bookOptions, refsText } from "./notes";
@@ -104,9 +105,14 @@ async function fetchAll(table: string, cols: string, order: string) {
   return out;
 }
 
-function download(name: string, text: string, type: string) {
-  const a = h("a", { href: URL.createObjectURL(new Blob([text], { type })), download: name });
+/** Save an export: the Mac app asks where to put it; a browser downloads it. */
+async function download(name: string, text: string, type: string): Promise<boolean> {
+  if (isDesktop) return saveText(name, text);
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = h("a", { href: url, download: name });
   document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  return true;
 }
 
 export function settingsPage(root: HTMLElement) {
@@ -129,7 +135,8 @@ export function settingsPage(root: HTMLElement) {
 
   const exportJson = async () => {
     status.textContent = "Preparing…";
-    try { const d = await gather(); download(`quiet-time-backup-${stamp()}.json`, JSON.stringify(d, null, 1), "application/json");
+    try { const d = await gather();
+      if (!(await download(`quiet-time-backup-${stamp()}.json`, JSON.stringify(d, null, 1), "application/json"))) { status.textContent = ""; return; }
       status.textContent = `Exported ${d.transcriptions.length} verses, ${d.notes.length} notes, ${d.sermons.length} sermons, ${d.notebook.length} notebook pages.`; }
     catch (e: any) { status.textContent = "Export failed: " + e.message; }
   };
@@ -158,7 +165,7 @@ export function settingsPage(root: HTMLElement) {
         const m = p.meta ?? {};
         lines.push(`## ${p.title || "Untitled"}`, `*${[folderName.get(m.folder), m.speaker, m.source, m.heard_on, refsText(p.refs)].filter(Boolean).join(" · ")}*`, "", p.body, "");
       }
-      download(`quiet-time-${stamp()}.md`, lines.join("\n"), "text/markdown");
+      if (!(await download(`quiet-time-${stamp()}.md`, lines.join("\n"), "text/markdown"))) { status.textContent = ""; return; }
       status.textContent = "Markdown exported.";
     } catch (e: any) { status.textContent = "Export failed: " + e.message; }
   };

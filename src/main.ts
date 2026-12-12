@@ -15,6 +15,7 @@ import { mountAssistant, setAssistantContext } from "./assistant";
 import { mountRecordingIndicator } from "./recordingUi";
 import { initRecordings } from "./recorder";
 import { h } from "./ui";
+import { isDesktop, initDesktop } from "./desktop";
 import { startActivity } from "./activity";
 import { isPhone, mountMobileNav } from "./mobile";
 
@@ -86,6 +87,8 @@ async function boot() {
 
 boot();
 
-if ("serviceWorker" in navigator && import.meta.env.PROD) {
+initDesktop();
+// The website caches itself for offline use; the Mac app already carries everything inside it.
+if ("serviceWorker" in navigator && import.meta.env.PROD && !isDesktop) {
   navigator.serviceWorker.register("./sw.js").catch(() => {});
 }

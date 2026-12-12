@@ -1,7 +1,7 @@
 import { sb } from "./supabase";
 import { allDocs, countComplete, getProgress, getTx, sourceInfo, todayDay, type Plan } from "./store";
 import { verseIdsInRange, BOOK_NAMES, splitId } from "./books";
-import { h, syncBadge, themeToggle, fmtDate, addDays } from "./ui";
+import { h, syncBadge, themeToggle, fmtDate, addDays, ask } from "./ui";
 import { dawnStage, wordmark } from "./hero";
 import { noteCard } from "./notes";
 import SEGMENTS from "./data/segments.json";
@@ -249,7 +249,7 @@ export function securityCard() {
   return h("section", { class: "card" }, h("h3", {}, "Password & recovery"),
     h("p", { class: "small" }, "A recovery code resets your password from the sign-in screen without any email. Making a new code replaces the old one, so keep the newest in your password manager."),
     h("div", { class: "row" }, h("button", { onclick: async () => {
-      if (!confirm("Create a new recovery code? The previous one stops working.")) return;
+      if (!(await ask("Create a new recovery code? The previous one stops working.", { ok: "Create code" }))) return;
       const { data, error } = await sb.rpc("new_recovery_code");
       out.replaceChildren(error ? document.createTextNode(error.message) : h("span", {}, "New recovery code: ", h("code", { class: "code" }, String(data)), " Save it now; it won’t be shown again."));
     } }, "New recovery code")),

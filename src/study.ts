@@ -1,6 +1,6 @@
 // Bible and Notebook. Each opens full screen; opening the other while one is open splits the screen between them.
 import "./study.css";
-import { h, fmtDate, stripDeadKey } from "./ui";
+import { h, fmtDate, stripDeadKey, ask } from "./ui";
 import { topbar } from "./home";
 import { BOOK_NAMES, CHAPTERS, vid, splitId, lastVerse, verseIdsInRange, parseRefs, findRefs, type Ref } from "./books";
 import { getVerses, allDocs, saveDoc, newDoc, type DocRec, type Plan } from "./store";
@@ -429,7 +429,7 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
         h("span", { class: "nb-card-m" }, count === 1 ? "1 page" : `${count} pages`),
         h("span", { class: "grow" }),
         h("button", { class: "ghost small danger", type: "button", onclick: async () => {
-          if (!confirm(`Delete the folder “${f.title || "Untitled folder"}”? ${count ? "Its pages move back to All pages." : ""}`)) return;
+          if (!(await ask(`Delete the folder “${f.title || "Untitled folder"}”? ${count ? "Its pages move back to All pages." : ""}`, { ok: "Delete folder", danger: true }))) return;
           for (const d of pages.filter((d) => inFolder(d) === f.id)) { d.meta = { ...(d.meta ?? {}) }; delete d.meta.folder; await saveDoc(d); }
           f.deleted = true; await saveDoc(f);
           back();
@@ -860,7 +860,7 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
     });
     record("open");
     const del = h("button", { class: "ghost small danger", type: "button", onclick: async () => {
-      if (!confirm(`Delete “${d.title || "Untitled"}”?`)) return;
+      if (!(await ask(`Delete “${d.title || "Untitled"}”?`, { ok: "Delete page", danger: true }))) return;
       clearTimeout(timer); clearTimeout(tagTimers.get(d.id));
       d.deleted = true; await saveDoc(d); leave = null; showGrid();
     } }, "Delete page");

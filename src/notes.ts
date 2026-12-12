@@ -1,6 +1,6 @@
 import { allDocs, newDoc, saveDoc, type DocRec } from "./store";
 import { parseRefs, formatRange, overlaps, BOOK_NAMES, splitId, type Ref } from "./books";
-import { h, stripDeadKey } from "./ui";
+import { h, stripDeadKey, ask } from "./ui";
 import { ping } from "./activity";
 
 export const refsText = (refs: Ref[]) => refs.map((r) => formatRange(r.s, r.e)).join("; ");
@@ -24,8 +24,8 @@ export function docEditor(doc: DocRec, opts: { onClose?: () => void; onChange?: 
   const body = h("textarea", { class: "body-input", placeholder: doc.kind === "notes" ? "Reflections, observations, questions, cross-references…" : "Write your sermon…",
     oninput: (e: Event) => { stripDeadKey(body, e); doc.body = body.value; save(); } });
   body.value = doc.body;
-  const del = h("button", { class: "ghost danger", onclick: () => {
-    if (!confirm("Delete this " + (doc.kind === "notes" ? "note" : "sermon") + "?")) return;
+  const del = h("button", { class: "ghost danger", onclick: async () => {
+    if (!(await ask("Delete this " + (doc.kind === "notes" ? "note" : "sermon") + "?", { ok: "Delete", danger: true }))) return;
     doc.deleted = true; saveDoc(doc); opts.onChange?.(doc); opts.onClose?.();
   } }, "Delete");
   const done = opts.onClose ? h("button", { onclick: () => { clearTimeout(t); saveDoc(doc).then(() => { opts.onChange?.(doc); opts.onClose!(); }); } }, "Done") : null;
