@@ -94,6 +94,8 @@ python3 tools/build_interlinear.py SRC /tmp/align.pkl public/il
 
 Open **Genealogical Record** from the top navigation or **More** on a phone. Select an indexed name in the Bible or transcription reference panel to open the same canvas in a drawer. Search by name or alias, then select any person to see their family and references. The Gospels tab follows Matthew 1 and Luke 3 separately. Verse previews use the existing authenticated store.
 
+Use **Map** for the original network or **Tree** for the vertical genealogy. Tree arranges the recorded lines from Adam at the top to Jesus in the last row. The rows are approximate. Parent and household links take precedence over estimates from historical setting. Unconnected families sit toward the margins. No dates or new relationships are inferred from position. The two Gospel lists share space down the center and keep their respective links and uncertainty markers. The lens magnifies each axis independently to keep rows horizontal. The toggle retains the open profile and isolated lineage, and **View all** fits the active layout. A link ending in `#/people?view=tree` opens Tree directly.
+
 Drag with a mouse or one finger to pan. Scroll or pinch to zoom. **View all** fits every record on screen. Tap a group label or use the inset map to navigate. **Lens** toggles center magnification. With the canvas focused, arrow keys pan, + and − zoom, 0 fits the map and Enter selects the person nearest the center.
 
 **Isolate lineage** in a person’s profile fits their recorded ancestors and descendants; it does not branch sideways into spouses, siblings or cousins. It preserves disputed, contextual, household and adoptive routes with their existing styling. **Show everyone** restores the full canvas. Selecting a person outside the lineage from search or a profile also restores it.
@@ -102,7 +104,7 @@ All profiles include the STEP historical setting, indexed books and first/last p
 
 **Ask about this person** sits at the foot of every profile. The open profile (names, setting, references and family links, never verse text) is sent with the question to the existing `assistant` function in its own conversation, so follow-ups work and the study companion’s chat is untouched. No server change is needed.
 
-The largest connected family occupies the center. Smaller disconnected families and isolated records are arranged by their earliest indexed passage. Coordinates are fixed at build time. Proximity does not establish kinship. Extra links such as siblings appear when a person is selected.
+In Map, the largest connected family occupies the center. Smaller disconnected families and isolated records are arranged by their earliest indexed passage. Coordinates are fixed at build time. Proximity does not establish kinship. Extra links such as siblings appear when a person is selected.
 
 The compressed name index loads when rendering Scripture. The graph and illustrated portraits load when the record opens. No migration or new key is required. Modern Safari or another browser with gzip DecompressionStream support is required.
 

@@ -53,7 +53,7 @@ export function recordPage(root: HTMLElement, params: URLSearchParams, header: H
   const host = h("main", { class: "gr", "aria-label": title });
   root.classList.add("fill-root");
   root.replaceChildren(header, host);
-  void mount(host, [], params.get("id"));
+  void mount(host, [], params.get("id"),undefined,undefined,undefined,params.get("view")==="tree");
 }
 
 export function recordDrawer(ids: number[], verse: number, place?: string) {
@@ -70,7 +70,7 @@ export function recordDrawer(ids: number[], verse: number, place?: string) {
   void mount(host, ids, null, close, verse, place);
 }
 
-async function mount(host: HTMLElement, ids: number[], key: string | null, close?: () => void, verse?: number, place?: string) {
+async function mount(host: HTMLElement, ids: number[], key: string | null, close?: () => void, verse?: number, place?: string, startTree=false) {
   const dismiss = close ? button("×",close,"gr-dismiss") : null;
   dismiss?.setAttribute("aria-label","Close family tree");
   host.replaceChildren(h("div", { class: "gr-bar" }, "Opening record…", dismiss));
@@ -79,7 +79,7 @@ async function mount(host: HTMLElement, ids: number[], key: string | null, close
   catch {
     data = undefined;
     host.replaceChildren(h("div",{class:"gr-bar"},"Record unavailable.",
-      button("Try again", () => void mount(host, ids, key, close, verse, place)), dismiss));
+      button("Try again", () => void mount(host, ids, key, close, verse, place, startTree)), dismiss));
     return;
   }
   if (!host.isConnected) return;
@@ -108,6 +108,7 @@ async function mount(host: HTMLElement, ids: number[], key: string | null, close
   const pane = h("div",{class:"gr-pane"},graph,bio);
   const source = h("details", { class:"gr-source" },h("summary",{},"Sources & key"),
     h("div",{},h("p",{},"Solid lines show cited family lines. Dotted lines mark other cited kin. Dashes indicate inferences or links to review. Select a person to highlight their connections, including siblings. Separate families are grouped by their earliest indexed passage. Position and proximity do not establish kinship."),
+      h("p",{},"Tree rows approximate generations. Lines show descent, adoption and household links. Warm lines trace the Gospel lists. Select a person to highlight their direct connections. Disconnected families are placed by broad historical setting. A shared row does not establish a date or relationship."),
       h("p",{},"“Check context” means STEP lists the relationship and the passage contains family language. It may not establish this exact link. Inferences use shared parents. A lineage may skip generations."),
       h("p",{},"Isolate lineage follows parent, forebear, adoption and household links in each direction separately. It includes disputed or contextual paths as marked; counts are indexed records, not verified biological ancestry. Partners and collateral relatives are excluded."),
       h("p",{},"Names, brief descriptions and family metadata adapted from ",
@@ -117,19 +118,36 @@ async function mount(host: HTMLElement, ids: number[], key: string | null, close
   const bar = h("div",{class:"gr-bar"},back,h("h1",{},title),
     h("div",{class:"gr-find"},search,results),close ? full : null,dismiss);
   const trail = h("div",{class:"gr-trail"});
+  const mode = h("div",{class:"gr-modes",role:"group","aria-label":"Genealogy view"});
+  const mapView=button("Map",()=>switchView(false));
+  const treeView=button("Tree",()=>switchView(true));
+  mode.append(mapView,treeView);
+  const navigation=h("div",{class:"gr-navigation"},mode,trail);
   const lineageBar=h("div",{class:"gr-lineage-status",hidden:true,role:"status"});
   const lineageName=h("span",{});
   const reset=button("Show everyone",()=>clearLineage(),"gr-reset");
   lineageBar.append(lineageName,reset);
   const map = place && verse ? button("View place on map", () => { close?.(); void openMapOverlay({place,verse,era:eraForVerse(verse)}); }) : null;
   const foot = h("div",{class:"gr-foot"},h("span",{}, "━  Cited　┈  Kin　╌  Check link"), map,
+    h("span",{class:"gr-tree-key"},"Approximate generations"),
     h("span",{class:"gr-help"},matchMedia("(pointer: coarse)").matches ? "Drag to move · Pinch to zoom" : "Drag to move · Scroll to zoom"),source);
-  host.replaceChildren(bar,trail,lineageBar,pane,foot);
+  host.replaceChildren(bar,navigation,lineageBar,pane,foot);
   function hideBio() {
     bio.hidden=true;
     pane.classList.remove("gr-open");
   }
   const atlas=familyCanvas(graph,db,current,id=>select(id),hideBio);
+  function updateFullLink(){
+    full.href="#/people?id="+encodeURIComponent(people[current].key)+(graph.classList.contains("gr-tree")?"&view=tree":"");
+  }
+  function switchView(tree:boolean){
+    atlas.setTree(tree);
+    mapView.setAttribute("aria-pressed",String(!tree));
+    treeView.setAttribute("aria-pressed",String(tree));
+    graph.classList.toggle("gr-tree",tree);
+    updateFullLink();
+  }
+  switchView(startTree);
   function clearLineage() {
     lineage=null; lineageBar.hidden=true; atlas.setLineage(null);
     if(!bio.hidden)showPerson();
@@ -337,14 +355,15 @@ async function mount(host: HTMLElement, ids: number[], key: string | null, close
       ...(p.aliases.length ? [h("small",{},"Also indexed as "+p.aliases.join(", "))] : []),
       ...(p.collective ? [h("p",{class:"gr-warning"},"Some occurrences refer to the tribe or nation that bears this name.")] : []),
       ...(verse && ids.includes(current) ? [reference(verse)] : []),tabs,body,ask.log);
-    bio.replaceChildren(scroll,ask.bar);
+    bio.replaceChildren(scroll);
+    if(ask.bar)bio.append(ask.bar);
     tabs.querySelector("button")!.click();
     scroll.scrollTop=0;
   }
 
   function showPerson() {
     back.disabled=!history.length;
-    full.href="#/people?id="+encodeURIComponent(people[current].key);
+    updateFullLink();
     const family=links.filter(l=>l.a===current||l.b===current).map(l=>relative(current,l))
       .sort((a,b)=>a.lane-b.lane || Number(b.link.status==="cited")-Number(a.link.status==="cited") ||
         Number(people[b.id].portrait!=null)-Number(people[a.id].portrait!=null) || a.link.refs[0]-b.link.refs[0]);
@@ -360,7 +379,6 @@ async function mount(host: HTMLElement, ids: number[], key: string | null, close
     trail.append(link);
   }
   back.disabled=true;
-  full.href="#/people?id="+encodeURIComponent(people[current].key);
   if(ids.length===1||key)showPerson();
   if(ids.length>1)choices(ids);
   dismiss?.focus();
