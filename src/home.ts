@@ -16,7 +16,7 @@ function navLinks() {
   const cur = location.hash.split("?")[0];
   const study = (["bible", "notebook"] as const).map((p) =>
     h("a", { href: studyHref(p), "aria-current": isStudyOpen(p) ? "page" : null }, p === "bible" ? "Bible" : "Notebook"));
-  return [...study, ...[["#/map", "Map"], ["#/notes", "Sticky notes"], ["#/sermons", "Sermons"], ["#/plan", "Plan"], ["#/settings", "Settings"]].map(([href, label]) =>
+  return [...study, ...[["#/map", "Map"], ["#/people", "Genealogical Record"], ["#/notes", "Sticky notes"], ["#/sermons", "Sermons"], ["#/plan", "Plan"], ["#/settings", "Settings"]].map(([href, label]) =>
     h("a", { href, "aria-current": cur === href ? "page" : null }, label))];
 }
 

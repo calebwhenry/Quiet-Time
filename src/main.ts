@@ -46,6 +46,10 @@ async function route() {
     else if (parts[0] === "sermons") await sermonsPage(root);
     else if (parts[0] === "plan") planPage(root, plan);
     else if (parts[0] === "settings") settingsPage(root);
+    else if (parts[0] === "people") {
+      const { recordPage } = await import("./record");
+      if (location.hash.split("?")[0] === "#/people") recordPage(root, params, topbar());
+    }
     else if (parts[0] === "map") { const { mapPage } = await import("./mapView"); await mapPage(root, params, topbar()); }
     else await dashboard(root, plan);
   } catch (e: any) {

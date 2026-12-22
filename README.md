@@ -87,6 +87,30 @@ python3 tools/align_interlinear.py SRC /path/to/niv1984.xml /tmp/align.pkl --eva
 python3 tools/build_interlinear.py SRC /tmp/align.pkl public/il
 ```
 
+## Genealogical Record
+
+Open **Genealogical Record** from the top navigation or **More** on a phone. Select an indexed name in the Bible or transcription reference panel to open the same canvas in a drawer. Search by name or alias, then select any person to see their family and references. The Gospels tab follows Matthew 1 and Luke 3 separately. Verse previews use the existing authenticated store.
+
+Drag with a mouse or one finger to pan. Scroll or pinch to zoom. **View all** fits every record on screen. Tap a group label or use the inset map to navigate. **Lens** toggles center magnification. With the canvas focused, arrow keys pan, + and − zoom, 0 fits the map and Enter selects the person nearest the center.
+
+**Isolate lineage** in a person’s profile fits their recorded ancestors and descendants; it does not branch sideways into spouses, siblings or cousins. It preserves disputed, contextual, household and adoptive routes with their existing styling. **Show everyone** restores the full canvas. Selecting a person outside the lineage from search or a profile also restores it.
+
+All profiles include the STEP historical setting, indexed books and first/last passages, namesake disambiguation and a cited family overview. The Profile tab also includes editorial life summaries and key passage references for selected figures. Sparse records expose the available passages rather than supplying invented details.
+
+The largest connected family occupies the center. Smaller disconnected families and isolated records are arranged by their earliest indexed passage. Coordinates are fixed at build time. Proximity does not establish kinship. Extra links such as siblings appear when a person is selected.
+
+The compressed name index loads when rendering Scripture. The graph and illustrated portraits load when the record opens. No migration or new key is required. Modern Safari or another browser with gzip DecompressionStream support is required.
+
+Data adapted from [STEPBible.org TIPNR](https://github.com/STEPBible/STEPBible-Data/tree/master/Proper%20Nouns), Tyndale House Cambridge, CC BY 4.0. See [sources, changes and licenses](tools/people-credits.md). To regenerate from unmodified local source downloads outside the project, run
+
+```sh
+python3 -I tools/build_people.py /path/to/TIPNR.txt /path/to/Bible-kjv
+node tools/layout_people.mjs
+python3 -I tools/check_people.py
+```
+
+Each edge has one or more references. Cited links have editorial references or come from the Gospel sequences. Inferred links use shared parents or children. Check context flags STEP links for which a heuristic found nearby kinship language. Those passages need review and may not prove the relationship. Disputed links should be read alongside the other accounts. Family coverage is incomplete, especially for unnamed people. Reference checks validate the IDs and structure, not the interpretation.
+
 ## Bible map
 
 `#/map` (and the **Map** button in the workspace) opens an era-aware atlas. Every place name in the Scripture panel is an invisible link: click it to open the map at that place, in the era of the passage you are reading.

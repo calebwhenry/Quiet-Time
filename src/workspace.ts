@@ -5,6 +5,7 @@ import { h, esc, syncBadge, themeToggle, fmtDate, addDays, armDeadKeyGuard, stri
 import { notesPanel } from "./notes";
 import { wordmark } from "./hero";
 import { ping } from "./activity";
+import { loadNames } from "./people";
 import { loadPlaces, linkedText, openMapOverlay, openMapDocked, eraForVerse } from "./places";
 import { setAssistantContext } from "./assistant";
 import { loadChapter, tokenize, linksFor, diffMarks, wordNodes, layoutInterlinear, openWordCard, showDiffTip, hideDiffTip, loadFonts, type ILChapter } from "./interlinear";
@@ -221,6 +222,7 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
 
   // Place names in the Scripture panel become quiet links to the map (no colour, no underline).
   loadPlaces().then(() => { for (const c of ctls) renderRef(c); }).catch(() => {});
+  loadNames().then(() => { for (const c of ctls) renderRef(c); }).catch(() => {});
 
   function renderRef(c: VerseCtl) {
     const t = c.refEl?.querySelector<HTMLElement>(".vt");

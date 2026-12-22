@@ -6,6 +6,7 @@ import { h } from "./ui";
 import { BOOK_NAMES, splitId, formatId } from "./books";
 import { getVersesByIds, type Plan } from "./store";
 import { findPlaces } from "./places";
+import { findPeople, linkPerson } from "./people";
 
 /** [text, transliteration, lexicon key, morphology code, after ("+" = joined to next morpheme), gloss] */
 export type Morph = [string, string, string, string, string, string];
@@ -91,12 +92,14 @@ export function diffMarks(ch: ILChapter | null, verseId: number): Map<number, { 
 /** Verse text as nodes with word spans: every word (full) or only marked words (marks). */
 export function wordNodes(text: string, verseId: number, toks: Tok[], marks: Map<number, { g: number; key: string }>, all: boolean, linked?: Links | null): Node[] {
   const places = findPlaces(text, verseId);
+  const people = findPeople(text, verseId);
   const out: Node[] = [];
   let pos = 0;
   toks.forEach((t, i) => {
     const pl = places.find((p) => t.s >= p.start && t.e <= p.end);
     const mk = marks.get(i);
-    if (!all && !pl && !mk) return;
+    const person = people.find(p => t.s >= p.start && t.s < p.end);
+    if (!all && !pl && !mk && !person) return;
     if (t.s > pos) out.push(document.createTextNode(text.slice(pos, t.s)));
     const sp = document.createElement("span");
     sp.textContent = t.w;
@@ -105,6 +108,7 @@ export function wordNodes(text: string, verseId: number, toks: Tok[], marks: Map
     if (linked?.e2m.has(i)) sp.classList.add("lk");
     if (mk) { sp.classList.add("dw"); sp.dataset.g = String(mk.g); sp.dataset.key = mk.key; }
     if (pl) { sp.classList.add("place"); sp.dataset.place = pl.place.id; sp.setAttribute("role", "link"); }
+    if (person) linkPerson(sp, person, verseId);
     out.push(sp);
     pos = t.e;
   });

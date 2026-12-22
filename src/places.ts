@@ -1,3 +1,4 @@
+import { findPeople, linkPerson, type NameHit } from "./people";
 // Bible places: a small index shared by the Scripture panel (to make place names clickable)
 // and the map. Data: OpenBible.info Bible Geocoding Data (CC BY 4.0), built by tools/build_map.py.
 
@@ -110,18 +111,28 @@ export function findPlaces(text: string, verseId: number): PlaceHit[] {
 
 /** The verse text as nodes, with each place name wrapped in a quiet link. */
 export function linkedText(text: string, verseId: number): Node[] {
-  const hits = findPlaces(text, verseId);
+  const places = findPlaces(text, verseId);
+  const hits: (PlaceHit | NameHit)[] = [...places];
+  for (const person of findPeople(text, verseId)) {
+    const overlap = places.find(p => p.start < person.end && p.end > person.start);
+    if (!overlap) hits.push(person);
+    else if (overlap.start === person.start && overlap.end === person.end) Object.assign(overlap, person);
+  }
+  hits.sort((a,b) => a.start-b.start);
   if (!hits.length) return [document.createTextNode(text)];
   const out: Node[] = [];
   let i = 0;
   for (const hit of hits) {
     if (hit.start > i) out.push(document.createTextNode(text.slice(i, hit.start)));
     const a = document.createElement("span");
-    a.className = "place";
-    a.dataset.place = hit.place.id;
-    a.setAttribute("role", "link");
-    a.setAttribute("aria-label", `${text.slice(hit.start, hit.end)}, show on map`);
     a.textContent = text.slice(hit.start, hit.end);
+    if ("place" in hit) {
+      a.className = "place";
+      a.dataset.place = hit.place.id;
+      a.setAttribute("role", "link");
+      a.setAttribute("aria-label", a.textContent + ", show on map");
+    }
+    if ("ids" in hit) linkPerson(a, hit, verseId);
     out.push(a);
     i = hit.end;
   }

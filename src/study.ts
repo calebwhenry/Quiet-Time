@@ -4,6 +4,7 @@ import { h, fmtDate, stripDeadKey, ask } from "./ui";
 import { topbar } from "./home";
 import { BOOK_NAMES, CHAPTERS, vid, splitId, lastVerse, verseIdsInRange, parseRefs, findRefs, type Ref } from "./books";
 import { getVerses, allDocs, saveDoc, newDoc, type DocRec, type Plan } from "./store";
+import { loadNames } from "./people";
 import { loadPlaces, linkedText, openMapOverlay, openMapDocked, eraForVerse } from "./places";
 import { loadChapter, tokenize, linksFor, diffMarks, wordNodes, layoutInterlinear, openWordCard, showDiffTip, hideDiffTip, loadFonts, type ILChapter } from "./interlinear";
 import { refsText } from "./notes";
@@ -291,6 +292,7 @@ async function biblePane(plan: Plan | null, onClose: (() => void) | null, onPlac
   const show0 = show;
   show = async (p) => { await show0(p); if (hl && splitId(hl.s).b === p.b && splitId(hl.s).c === p.c) paintHl(); else hl = null; };
   loadPlaces().then(() => show(pos)).catch(() => {});
+  loadNames().then(() => { for (const id of verseText.keys()) renderVerse(id); }).catch(() => {});
   await show(pos);
   return { el: pane, goto };
 }
