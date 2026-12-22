@@ -83,8 +83,8 @@ function blocks(marks: Mark[], inside = false): Node[] {
     if (k === "h") out.push(h("span", { class: CLS.h, role: "heading", "aria-level": "3" }, String(x)));
     else if (k === "d" || k === "n") { if (x) out.push(h("span", { class: CLS[k] }, String(x))); }
     else {
-      if (!titled) out.push(h("span", { class: k === "p" ? "para" : "line" }));
-      if (inside || (k === "l" && x)) out.push(h("span", { class: "ind", style: `width:${(k === "l" ? Number(x) : 0) * 1.7}em` }));
+      if (!titled) out.push(h("span", { class: k === "p" ? "ly-para" : "ly-line" }));
+      if (inside || (k === "l" && x)) out.push(h("span", { class: "ly-ind", style: `width:${(k === "l" ? Number(x) : 0) * 1.7}em` }));
     }
   }
   return out;
@@ -109,7 +109,7 @@ export function breakVerse(el: HTMLElement, id: number) {
   }
   // A psalm's superscription is part of verse 1 in this edition: set it apart.
   if (marks.some((m) => m[1] === 0 && m[2] === "d" && !m[3])) {
-    const stop = el.querySelector(":scope > .para, :scope > .line");
+    const stop = el.querySelector(":scope > .ly-para, :scope > .ly-line");
     const box = h("span", { class: "superscript" });
     while (el.firstChild && el.firstChild !== stop) box.append(el.firstChild);
     el.prepend(box);

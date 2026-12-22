@@ -293,7 +293,7 @@ async function biblePane(plan: Plan | null, onClose: (() => void) | null, onPlac
   const show0 = show;
   show = async (p) => { await show0(p); if (hl && splitId(hl.s).b === p.b && splitId(hl.s).c === p.c) paintHl(); else hl = null; };
   loadPlaces().then(() => show(pos)).catch(() => {});
-  loadLayout().then((on) => { if (on && !text.querySelector(".sec-title, .para, .line")) show(pos); });
+  loadLayout().then((on) => { if (on && !text.querySelector(".sec-title, .ly-para, .ly-line")) show(pos); });
   loadNames().then(() => { for (const id of verseText.keys()) renderVerse(id); }).catch(() => {});
   await show(pos);
   return { el: pane, goto };
@@ -323,7 +323,7 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
   const newPage = () => newDoc("notebook", { meta: { heard_on: today(), mode: localStorage.getItem(MODE_KEY) === "own" ? "own" : "heard", ...(folder ? { folder: folder.id } : {}) } });
   /** The first card in the grid: the same size and shape as a page, with just a plus. */
   const plusCard = () => {
-    const card = h("button", { class: "nb-card nb-plus", type: "button", "aria-label": "New page", title: "New page", onclick: () => openPage(newPage(), card, true) },
+    const card = h("button", { class: "nb-card nb-plus", "data-id": "new", type: "button", "aria-label": "New page", title: "New page", onclick: () => openPage(newPage(), card, true) },
       h("span", { class: "nb-plus-ic", "aria-hidden": "true", html: PLUS }));
     return card;
   };
@@ -334,11 +334,24 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
   } }, h("span", { html: FOLDER_ICON }), "New folder");
   let folder: DocRec | null = null;   // the folder being looked at, if any
   let current: DocRec | null = null;
+  // A new page isn't stored until something is written on it, so a page left blank never existed.
+  const unsaved = new Set<string>();
+  const recorded = new Set<string>(); // recorded on during this visit: never blank
+  const isBlank = (d: DocRec) => !isFolder(d) && !d.meta?.rec_notes && !recorded.has(d.id)
+    && ![d.title, d.meta?.speaker, d.meta?.passage, rt.stripMd(d.body).replace(/[•◦▪]/g, "")].some((t) => t?.trim());
+  /** A stored page that was emptied out goes too, but only once we're sure no recording belongs to it. */
+  async function dropIfBlank(d: DocRec) {
+    if (d.deleted || unsaved.has(d.id) || !isBlank(d) || (await R.hasRecordings(d.id)) !== false) return;
+    if (current?.id === d.id || !isBlank(d)) return; // reopened meanwhile
+    d.deleted = true; await saveDoc(d);
+    while (morph) await new Promise((ok) => setTimeout(ok, 60)); // let the closing motion finish
+    renderGrid();
+  }
   // Recording a sermon while taking notes (see recorder.ts / recordingUi.ts).
   // The open page plugs into these (see editor()): playback highlighting, Select mode, adding drafted notes.
   let pageHooks: { heard(t: number, playing: boolean): void; selectMode(on: boolean): void } | null = null;
   const audio = notebookAudio({
-    beforeStart: async () => { if (current) await saveDoc(current); },
+    beforeStart: async () => { if (current) { unsaved.delete(current.id); recorded.add(current.id); await saveDoc(current); } },
     // Notes made from the recording live with the page (shown in the Transcript / Notes window, never in the page itself).
     notes: {
       get: () => (current?.meta?.rec_notes ? { md: current.meta.rec_notes, parts: current.meta.rec_notes_parts ?? 0 } : null),
@@ -602,7 +615,7 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
     const grid = await buildGrid();
     if (current) return; // a page was opened meanwhile
     if (!sheet) { stage.replaceChildren(grid); return; }
-    shrink(sheet, grid, was && !was.deleted ? was.id : null);
+    shrink(sheet, grid, was && !was.deleted ? (unsaved.has(was.id) ? "new" : was.id) : null); // a blank page folds back into the +
   }
 
   // ---------- one page, full size ----------
@@ -615,7 +628,8 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
     const paintTags = () => tagRow.replaceChildren(...(d.tags.length ? [h("span", { class: "nb-tags-l" }, "Tags"), ...d.tags.map((t) => h("span", { class: "nb-tag" }, t))] : []));
     paintTags();
     const save = (now = false) => {
-      clearTimeout(timer);
+      clearTimeout(timer); timer = undefined;
+      if (unsaved.has(d.id)) { if (isBlank(d)) return; unsaved.delete(d.id); }
       status.textContent = "Saving…";
       // Scripture mentioned in the page is recorded with it (for search and the assistant).
       const seen = new Set<string>();
@@ -892,7 +906,8 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
     const del = h("button", { class: "ghost small danger", type: "button", onclick: async () => {
       if (!(await ask(`Delete “${d.title || "Untitled"}”?`, { ok: "Delete page", danger: true }))) return;
       clearTimeout(timer); clearTimeout(tagTimers.get(d.id));
-      d.deleted = true; await saveDoc(d); leave = null; showGrid();
+      d.deleted = true; if (!unsaved.has(d.id)) await saveDoc(d);
+      leave = null; showGrid();
     } }, "Delete page");
     // ---- The recording: playback lights up the lines written at that moment; Select mode plays from a line.
     const heard = (t: number, playing: boolean) => {
@@ -931,6 +946,7 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
     leave = () => {
       if (timer) save(true); scheduleTags(d, true); stopListening.abort();
       pageHooks = null; audio.setSelecting(false); audio.setDoc(null);
+      dropIfBlank(d);
     };
     // Which folder the page is filed in (only shown once there are folders).
     const folderSel = h("select", { class: "nb-folder-sel", "aria-label": "Folder", hidden: true }) as HTMLSelectElement;
@@ -954,7 +970,7 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
       body,
       h("footer", { class: "nb-foot" }, tagRow, h("span", { class: "grow" }), status, folderSel, del));
     paintMode();
-    if (fresh) save(true);
+    if (fresh) unsaved.add(d.id);
     return { sheet: h("div", { class: "nb-sheet" }, page), focus: () => (fresh ? titleIn : body).focus({ preventScroll: true }) };
   }
 

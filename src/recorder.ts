@@ -314,6 +314,14 @@ export async function recordingsFor(docId: string): Promise<RecView[]> {
   }
   return [...out.values()].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
 }
+/** Does any recording belong to this page? null when we can't be sure (offline, or the cloud didn't answer). */
+export async function hasRecordings(docId: string): Promise<boolean | null> {
+  if (live?.rec.docId === docId || (await allRecs()).some((r) => r.docId === docId)) return true;
+  if (!navigator.onLine) return null;
+  const { data, error } = await sb.from("recordings").select("id").eq("doc_id", docId).limit(1);
+  return error ? null : data.length > 0;
+}
+
 export const isBusy = (recId: string) => running.has(recId);
 export const errorOf = (recId: string) => lastError.get(recId) ?? null;
 

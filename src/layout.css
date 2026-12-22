@@ -1,11 +1,11 @@
 /* Paragraphs, poetry and section titles (see layout.ts) */
-.para, .line { display: block; height: 0; }
-.para { height: .72em; }
-.ind { display: inline-block; height: 1px; }
+.ly-para, .ly-line { display: block; height: 0; }
+.ly-para { height: .72em; }
+.ly-ind { display: inline-block; height: 1px; }
 /* Mostly-verse chapters: each line starts at the margin and, when it's too long, wraps further in. */
 .poetry { --hang: 2.6rem; padding-left: var(--hang) !important; }
-.poetry :is(.sec-title, .sec-desc, .sec-note), .poetry :is(.bb-v, .ref-v) .ind,
-.poetry :is(.para, .line, .ind, .sec-title, .sec-desc, .sec-note) + :is(.bb-v, .ref-v) > sup,
+.poetry :is(.sec-title, .sec-desc, .sec-note), .poetry :is(.bb-v, .ref-v) .ly-ind,
+.poetry :is(.ly-para, .ly-line, .ly-ind, .sec-title, .sec-desc, .sec-note) + :is(.bb-v, .ref-v) > sup,
 .poetry > :is(.bb-v, .ref-v):first-of-type > sup { margin-left: calc(-1 * var(--hang)); }
 .poetry .il-active { margin-left: calc(-1 * var(--hang)); }
 .sec-title, .sec-desc, .sec-note { display: block; text-indent: 0; user-select: none; -webkit-user-select: none; }
