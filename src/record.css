@@ -26,7 +26,7 @@
 .gr-branch { display:block; color:var(--done); }
 .gr-bio .gr-warning { font:400 12px/1.5 var(--sans); color:var(--ink-2); }
 .gr-bio p { font:400 17px/1.5 var(--serif); margin:14px 0 6px; }
-.gr-tabs { gap:0; border-bottom:1px solid var(--line); justify-content:space-between; margin-top:1rem; position:sticky; top:-2px; background:var(--panel); z-index:1; }
+.gr-tabs { gap:0; border-bottom:1px solid var(--line); justify-content:space-between; margin-top:1rem; position:sticky; top:0; background:var(--panel); z-index:1; }
 .gr-tabs button,.gr-row button,.gr-cols button { padding:6px 0; font:500 13px var(--sans); border:none; background:transparent; border-radius:0; }
 .gr-tabs [aria-pressed=true] { color:var(--tone); box-shadow:inset 0 -2px var(--accent); }
 .gr-row { padding:9px 0 12px; border-bottom:1px solid var(--line); }
@@ -130,7 +130,9 @@
 /* Ask about this person: always at the foot of the profile, with the conversation inside its scroll area. */
 .gr-bio { display:flex; flex-direction:column; overflow:hidden; padding:0; }
 .gr-bio[hidden] { display:none; }
-.gr-scroll { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; padding:clamp(18px,2.1cqw,30px); }
+/* Keep the initial space in the scrolling content so the tabs stick flush. */
+.gr-scroll { --inset:clamp(18px,2.1cqw,30px); flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; padding:0 var(--inset) var(--inset); }
+.gr-scroll::before { content:""; display:block; height:var(--inset); }
 .gr-ask { flex:none; display:flex; align-items:flex-end; gap:8px; margin:0 12px 12px; padding:4px 4px 4px 13px; border:1px solid var(--line); border-radius:22px; background:var(--paper); transition:border-color .2s,box-shadow .2s; }
 .gr-ask:focus-within { border-color:color-mix(in srgb,var(--accent) 60%,var(--line)); box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 14%,transparent); }
 .gr-ask-mark { flex:none; display:grid; place-items:center; height:36px; color:var(--accent); }
@@ -144,7 +146,7 @@
 .gr-bio .ai-msg.user { font:400 14.5px/1.45 var(--sans); }
 /* The corner button would sit on top of the question box. */
 body:has(.gr-pane.gr-open) .ai-fab { opacity:0; pointer-events:none; visibility:hidden; }
-@container (max-width: 940px) { .gr-scroll { padding:16px; } }
+@container (max-width: 940px) { .gr-scroll { --inset:16px; } }
 @container (max-width: 740px) {
   .gr-bio { flex-basis:44%; }
   .gr-bio.gr-asking { flex-basis:72%; }
@@ -153,7 +155,7 @@ body:has(.gr-pane.gr-open) .ai-fab { opacity:0; pointer-events:none; visibility:
 .gr-typing .gr-pane { margin-bottom:var(--lift,0); }
 .gr-typing .gr-foot { display:none; }
 @container (max-width: 740px) { .gr-typing .gr-trail,.gr-typing .gr-find,.gr-typing .gr-lineage-status { display:none; } .gr-typing .gr-bio { flex-basis:72%; } }
-.gr-bio .gr-tabs { padding-right:38px; }
+.gr-bio .gr-tabs { margin-inline:calc(-1 * var(--inset)); padding:0 calc(var(--inset) + 38px) 0 var(--inset); }
 
 .gr-navigation { display:flex; align-items:center; flex:none; margin:0 4% 12px; gap:16px; }
 .gr-navigation .gr-trail { margin:0; min-width:0; }

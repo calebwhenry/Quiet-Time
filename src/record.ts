@@ -355,7 +355,8 @@ async function mount(host: HTMLElement, ids: number[], key: string | null, close
       ...(p.aliases.length ? [h("small",{},"Also indexed as "+p.aliases.join(", "))] : []),
       ...(p.collective ? [h("p",{class:"gr-warning"},"Some occurrences refer to the tribe or nation that bears this name.")] : []),
       ...(verse && ids.includes(current) ? [reference(verse)] : []),tabs,body,ask.log);
-    bio.replaceChildren(scroll,ask.bar);
+    bio.replaceChildren(scroll);
+    if(ask.bar)bio.append(ask.bar);
     tabs.querySelector("button")!.click();
     scroll.scrollTop=0;
   }
