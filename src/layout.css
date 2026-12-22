@@ -4,9 +4,12 @@
 .ly-ind { display: inline-block; height: 1px; }
 /* Mostly-verse chapters: each line starts at the margin and, when it's too long, wraps further in. */
 .poetry { --hang: 2.6rem; padding-left: var(--hang) !important; }
-.poetry :is(.sec-title, .sec-desc, .sec-note), .poetry :is(.bb-v, .ref-v) .ly-ind,
-.poetry :is(.ly-para, .ly-line, .ly-ind, .sec-title, .sec-desc, .sec-note) + :is(.bb-v, .ref-v) > sup,
-.poetry > :is(.bb-v, .ref-v):first-of-type > sup { margin-left: calc(-1 * var(--hang)); }
+.ly-row { margin-left: var(--in, 0em); border-radius: 4px; transition: background-color .5s ease; }
+.poetry .ly-row { margin-left: calc(var(--in, 0em) - var(--hang)); }
+:is(.ref-v.active, .bb-v.hl) .ly-row { background: var(--hl); box-shadow: 0 0 0 3px var(--hl); }
+.poetry :is(.sec-title, .sec-desc, .sec-note),
+.poetry :is(.ly-para, .ly-line, .ly-ind, .sec-title, .sec-desc, .sec-note) + :is(.bb-v, .ref-v),
+.poetry > :is(.bb-v, .ref-v):first-of-type { margin-left: calc(-1 * var(--hang)); }
 .poetry .il-active { margin-left: calc(-1 * var(--hang)); }
 .sec-title, .sec-desc, .sec-note { display: block; text-indent: 0; user-select: none; -webkit-user-select: none; }
 .sec-title { margin: 1.5em 0 .5em; font: 400 1.34em/1.25 var(--display); letter-spacing: 0; color: color-mix(in srgb, var(--accent) 45%, var(--ink)); text-wrap: balance; }

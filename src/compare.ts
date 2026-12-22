@@ -103,6 +103,15 @@ export function compare(typed: string, source: string): CompareResult {
     if (next && next.norm !== last.norm && next.norm.startsWith(last.norm)) body = pre;
   }
 
+  // An apostrophe just typed inside a word ("don'" on the way to "don't", "Israel'" to "Israel's")
+  // is the word still in progress, not a closing quotation mark.
+  const before = t[t.length - 2];
+  if (before && typed.length === last.end && last.norm === "'" && before.end === last.start && /[\p{L}\p{N}]$/u.test(before.raw)) {
+    const pre = stripTail(align(t.slice(0, -2), s));
+    const next = s[pre.filter((o) => o.k !== "add").length];
+    if (next?.norm.startsWith(before.norm + "'")) body = pre;
+  }
+
   let firstErr = -1;
   const note = (pos: number, hint: string) => {
     if (firstErr < 0 || pos < firstErr) { firstErr = pos; res.hint = hint; }

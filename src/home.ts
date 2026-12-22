@@ -16,7 +16,7 @@ function navLinks() {
   const cur = location.hash.split("?")[0];
   const study = (["bible", "notebook"] as const).map((p) =>
     h("a", { href: studyHref(p), "aria-current": isStudyOpen(p) ? "page" : null }, p === "bible" ? "Bible" : "Notebook"));
-  return [...study, ...[["#/map", "Map"], ["#/people", "Genealogical Record"], ["#/notes", "Sticky notes"], ["#/plan", "Plan"], ["#/settings", "Settings"]].map(([href, label]) =>
+  return [h("a", { href: "#/write", "aria-current": cur === "#/write" ? "page" : null }, "Transcribe"), ...study, ...[["#/map", "Map"], ["#/people", "Genealogical Record"], ["#/notes", "Sticky notes"], ["#/plan", "Plan"], ["#/settings", "Settings"]].map(([href, label]) =>
     h("a", { href, "aria-current": cur === href ? "page" : null }, label))];
 }
 
@@ -76,7 +76,8 @@ export async function dashboard(root: HTMLElement, plan: Plan | null) {
           ...passages.map((p, i) => h("a", { class: i ? "btn-glass glass" : "btn-light", href: `#/study?p=bible&r=${p.start_id}` },
             `Read ${dash(p.label)}`, i ? null : arrow()))),
         h("div", { class: "cta-row desktop-only rise d3" },
-          h("a", { class: "btn-light", href: `#/day/${day}` }, doneToday ? "Continue today’s reading" : "Begin today’s reading", arrow()),
+          h("a", { class: "btn-light", href: "#/write" }, "Transcribe", arrow()),
+          h("a", { class: "btn-glass glass", href: `#/day/${day}` }, doneToday ? "Continue today’s reading" : "Begin today’s reading"),
           prog.current_day && prog.current_day !== day ? h("a", { class: "btn-glass glass", href: `#/day/${prog.current_day}?v=${prog.verse_id ?? ""}` }, `Resume Day ${prog.current_day}`) : null),
         h("div", { class: "today-progress desktop-only rise d4" },
           h("div", { class: "hair" }, h("span", { style: `width:${pct}%` })),

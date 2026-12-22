@@ -8,6 +8,7 @@ import "./mobile.css";
 import { sb, configured } from "./supabase";
 import { initStore, loadPlan, pullDocs, type Plan } from "./store";
 import { renderWorkspace } from "./workspace";
+import { journeyPage, openDay, closeDay, settleMotion } from "./journey";
 import { studyPage } from "./study";
 import { notesPage, planPage, settingsPage } from "./pages";
 import { moveSermonsToNotebook } from "./lessons";
@@ -27,13 +28,16 @@ document.documentElement.dataset.theme = localStorage.getItem("qt-theme") ??
 
 let plan: Plan | null = null;
 let started = false;
+let lastDay = 0; // the day whose writing is on screen, if any
 
 async function route() {
   const [path, query] = location.hash.replace(/^#/, "").split("?");
   const params = new URLSearchParams(query ?? "");
   const parts = (path || "/").split("/").filter(Boolean);
+  settleMotion();
   window.scrollTo(0, 0);
-  root.classList.remove("fill-root");
+  const leaving = lastDay; lastDay = 0;
+  if (!(leaving && parts[0] === "write")) root.classList.remove("fill-root");
   if (parts[0] !== "day") setAssistantContext({ page: parts[0] || "home" });
   // Phones are for reading: a day's typing opens its passage in the Bible instead.
   if (parts[0] === "day" && plan && isPhone()) {
@@ -42,7 +46,16 @@ async function route() {
     return;
   }
   try {
-    if (parts[0] === "day" && plan) await renderWorkspace(root, plan, Number(parts[1]), params.get("v") ? Number(params.get("v")) : undefined);
+    if (parts[0] === "day" && plan) {
+      const p = plan, d = Number(parts[1]);
+      lastDay = d;
+      await openDay(root, d, () => renderWorkspace(root, p, d, params.get("v") ? Number(params.get("v")) : undefined));
+    }
+    else if (parts[0] === "write" && plan) {
+      const p = plan;
+      if (leaving) await closeDay(root, leaving, () => journeyPage(root, p, topbar(), leaving));
+      else await journeyPage(root, p, topbar());
+    }
     else if (parts[0] === "notes") await notesPage(root, params);
     else if (parts[0] === "study") await studyPage(root, params, plan);
     else if (parts[0] === "sermons") { location.replace("#/study?p=notebook"); return; }

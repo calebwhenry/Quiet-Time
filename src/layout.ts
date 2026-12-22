@@ -76,7 +76,7 @@ export function isPoetry(id: number): boolean {
 }
 
 const CLS = { h: "sec-title", d: "sec-desc", n: "sec-note" } as const;
-function blocks(marks: Mark[], inside = false): Node[] {
+function blocks(marks: Mark[]): Node[] {
   const out: Node[] = [];
   const titled = marks.some((m) => m[2] === "h" || m[2] === "n" || (m[2] === "d" && m[3]));
   for (const [, , k, x] of marks) {
@@ -84,7 +84,7 @@ function blocks(marks: Mark[], inside = false): Node[] {
     else if (k === "d" || k === "n") { if (x) out.push(h("span", { class: CLS[k] }, String(x))); }
     else {
       if (!titled) out.push(h("span", { class: k === "p" ? "ly-para" : "ly-line" }));
-      if (inside || (k === "l" && x)) out.push(h("span", { class: "ly-ind", style: `width:${(k === "l" ? Number(x) : 0) * 1.7}em` }));
+      if (k === "l" && x) out.push(h("span", { class: "ly-ind", style: `width:${Number(x) * 1.7}em` }));
     }
   }
   return out;
@@ -105,7 +105,7 @@ export function breakVerse(el: HTMLElement, id: number) {
   const inner = [...new Set(marks.filter((m) => m[1] > 0).map((m) => m[1]))].sort((a, b) => b - a);
   for (const off of inner) {
     const at = pointAt(el, off);
-    if (at) for (const n of blocks(marks.filter((m) => m[1] === off), true)) el.insertBefore(n, at);
+    if (at) for (const n of blocks(marks.filter((m) => m[1] === off))) el.insertBefore(n, at);
   }
   // A psalm's superscription is part of verse 1 in this edition: set it apart.
   if (marks.some((m) => m[1] === 0 && m[2] === "d" && !m[3])) {
@@ -114,6 +114,15 @@ export function breakVerse(el: HTMLElement, id: number) {
     while (el.firstChild && el.firstChild !== stop) box.append(el.firstChild);
     el.prepend(box);
   }
+  // Each later line is a row of its own, so its indent and any highlight belong to the text itself.
+  let row: HTMLElement | null = null;
+  for (const n of Array.from(el.childNodes)) {
+    const e = n instanceof HTMLElement ? n : null;
+    if (e?.matches(".ly-para, .ly-line, .sec-title, .sec-desc, .sec-note")) { row = h("span", { class: "ly-row" }); e.after(row); continue; }
+    if (!row) continue;
+    if (e?.matches(".ly-ind")) { row.style.setProperty("--in", e.style.width); e.remove(); } else row.append(n);
+  }
+  el.querySelectorAll(".ly-row:empty").forEach((x) => x.remove());
 }
 /** The child of `el` that starts at a text offset, splitting plain text where needed. */
 function pointAt(el: HTMLElement, off: number): Node | null {

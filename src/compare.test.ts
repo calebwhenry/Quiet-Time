@@ -66,4 +66,12 @@ describe("compare", () => {
   it("trailing space after a partial word makes it an error", () => {
     expect(compare("In the begin ", SRC).errors.length).toBe(1);
   });
+
+  it("does not flag an apostrophe while the word is still being typed", () => {
+    for (const [typed, src] of [["Don'", "Don't be afraid."], ["Don\u2019", "Don't be afraid."], ["in Israel'", "in Israel's camp"], ["He said, \"I don'", "He said, \"I don't know.\""], ["the sons'", "the sons' wives"]])
+      expect(compare(typed, src).firstError).toBe(-1);
+    expect(compare("Dont'", "Don't be afraid.").firstError).toBe(0);   // still wrong
+    expect(compare("Do'", "Do not").firstError).toBe(2);
+    expect(compare("Don' ", "Don't be afraid.").firstError).toBe(0);   // moved on without finishing it
+  });
 });

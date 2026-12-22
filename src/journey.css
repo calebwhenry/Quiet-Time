@@ -1,0 +1,88 @@
+/* Transcribe: the year as 365 circles (journey.ts) */
+:root { --olive: #858c66; --olive-ink: #fbf9f5; --warn: #e9b93a; --warn-soft: #faefcd; --warn-ink: #4a3608; }
+[data-theme="dark"] { --olive: #8d9670; --olive-ink: #12151f; --warn: #e6bb4c; --warn-soft: #3a3220; --warn-ink: #2a1f06; }
+
+.journey { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(270px, 25rem) minmax(0, 1fr); background: var(--paper); }
+.j-side { padding: clamp(2rem, 9vh, 6rem) 1.5rem 2rem clamp(1.5rem, 3.4vw, 3.4rem); overflow: auto; }
+.j-head { font: 400 clamp(2.9rem, 4.6vw, 4.5rem)/.98 var(--display); letter-spacing: -.022em; margin: 0 0 1.5rem; text-wrap: balance; }
+.j-head em { color: var(--accent); white-space: nowrap; }
+.j-proj { font: 1.14rem/1.5 var(--serif); margin: 0; color: var(--ink-2); max-width: 19rem; text-wrap: pretty; }
+.j-proj strong { font-weight: 600; color: var(--ink); white-space: nowrap; }
+.j-note { margin: .45rem 0 0; font-size: 13px; color: var(--muted); max-width: 19rem; }
+.j-bar { height: 3px; border-radius: 3px; background: var(--line); margin: 2.1rem 0 .7rem; max-width: 19rem; overflow: hidden; }
+.j-bar span { display: block; height: 100%; min-width: 3px; border-radius: inherit; background: var(--olive); transition: width .8s var(--ease); }
+.j-count { margin: 0 0 1.7rem; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.j-go { padding: .7rem 1.5rem; font-size: .95rem; }
+.j-fix { display: flex; justify-content: flex-start; margin: 1rem 0 0 -.5rem; padding: .35rem .8rem .35rem .5rem; background: none; border-color: transparent; font-size: 13px; color: var(--ink-2); text-align: left; }
+.j-fix-ic { display: inline-flex; width: 21px; } .j-fix-ic svg { width: 21px; height: 21px; }
+
+.j-days { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 2.2rem clamp(1rem, 3vw, 3rem) 40vh; }
+.j-seg + .j-seg { margin-top: 2.6rem; }
+.j-seg > header { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding-bottom: .65rem; margin-bottom: 1.35rem; border-bottom: 1px solid var(--line); }
+.j-seg h2 { margin: 0; font: 400 1.5rem/1.15 var(--display); letter-spacing: -.01em; }
+.j-seg h2 i { color: var(--muted); }
+.j-seg > header span { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.j-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); gap: 1.05rem .3rem; }
+
+.jd { --fill: var(--panel); position: relative; display: flex; flex-direction: column; align-items: center; gap: .45rem; padding-bottom: 1.05rem; border-radius: 16px; -webkit-tap-highlight-color: transparent; }
+.jd:focus-visible { outline: none; } .jd:focus-visible .jd-c { outline: 2px solid var(--accent); outline-offset: 4px; }
+.jd-c { position: relative; width: 50px; height: 50px; border-radius: 50%; background: var(--fill); color: var(--olive-ink); display: grid; place-items: center;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--muted) 42%, var(--line)); transition: transform .32s var(--ease), box-shadow .2s; }
+.jd-c svg { width: 28px; height: 28px; }
+.jd-l { font-size: 11.5px; line-height: 1; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.jd:active .jd-c { transform: scale(.94); }
+@media (hover: hover) { .jd:hover .jd-c { transform: scale(1.09); } .jd:hover .jd-l { color: var(--ink); } }
+.is-done { --fill: var(--olive); } .is-done .jd-c { box-shadow: none; }
+.is-warn { --fill: var(--warn-soft); } .is-warn .jd-c { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--warn) 65%, transparent); }
+.tri { fill: var(--warn); stroke: var(--warn); } .bang { stroke: var(--warn-ink); }
+.jd-c .jd-ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.jd-ring circle { fill: none; stroke: var(--olive); stroke-width: 2.4; stroke-linecap: round; }
+.jd-tag { position: absolute; bottom: 0; font: 600 9.5px/1 var(--sans); letter-spacing: .07em; text-transform: uppercase; white-space: nowrap; color: var(--accent); }
+/* Today: a ring set off from the circle. Next: a filled label and a soft glow, so the two read apart. */
+.is-today .jd-c::after, .is-next .jd-c::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; pointer-events: none; }
+.is-today .jd-c::after { border: 2px solid var(--accent); }
+.is-today .jd-l, .is-next .jd-l { color: var(--ink); font-weight: 600; }
+.is-next .jd-c { box-shadow: inset 0 0 0 2px var(--ink), 0 0 0 7px color-mix(in srgb, var(--accent) 20%, transparent), 0 8px 22px color-mix(in srgb, var(--accent) 26%, transparent); }
+.is-next .jd-tag { bottom: -4px; padding: .28rem .5rem; border-radius: 99px; background: var(--ink); color: var(--paper); }
+.is-next.is-warn .jd-c { box-shadow: inset 0 0 0 2px var(--warn), 0 0 0 7px color-mix(in srgb, var(--accent) 20%, transparent); }
+
+.j-tip { position: fixed; z-index: 30; pointer-events: none; display: grid; gap: .1rem; padding: .5rem .75rem; border-radius: 12px; background: var(--ink); color: var(--paper); font-size: 12px; line-height: 1.4; white-space: nowrap; box-shadow: 0 8px 26px rgba(20, 16, 10, .2); }
+.j-tip strong { font: 400 1.05rem/1.25 var(--display); } .j-tip span { opacity: .7; }
+
+/* The circle that becomes the page */
+.j-layer { position: fixed; inset: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--paper); }
+.j-layer > .workspace { flex: 1; min-height: 0; height: auto !important; }
+.j-layer.is-under { z-index: 0; transform-origin: 50% 50%; } .j-layer.is-over { z-index: 6; will-change: clip-path; }
+#app.j-over { position: relative; z-index: 5; background: var(--paper); will-change: clip-path; }
+.j-veil { position: fixed; inset: 0; z-index: 7; pointer-events: none; will-change: clip-path, opacity; }
+
+/* Workspace: the way back, and the chapter in view */
+.all-days { display: inline-flex; align-items: center; gap: .45rem; border-radius: 999px; padding: .4rem .8rem; font-size: 13px; color: var(--ink-2); white-space: nowrap; }
+.all-days:hover { background: var(--accent-soft); color: var(--ink); }
+.ref-where { padding: .7rem 1.6rem .55rem; font: 600 10.5px/1 var(--sans); letter-spacing: .2em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--line); min-height: 2.05rem; }
+.ref-scroll { overflow-anchor: none; }
+.ref-chap .passage-title { margin-bottom: .9rem; }
+.ref-chap + .ref-chap .passage-title { margin-top: 2.6rem; }
+.ref-chap + .ref-chap.book-start { margin-top: 3rem; border-top: 1px solid var(--line); }
+.ref-v { cursor: default; } .ref-v.mine { cursor: pointer; color: color-mix(in srgb, var(--ink) 92%, var(--ink-2)); }
+.ref-v.mine.active { color: var(--ink); } .ref-v.mine.done:not(.active) { color: color-mix(in srgb, var(--ink-2) 65%, var(--panel)); }
+
+/* Narrow: where he stands stays in view on top, and the days scroll beneath it. */
+@media (max-width: 900px) {
+  .journey { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .j-side { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1.5rem; align-items: center; padding: 1.6rem 1.6rem 1.3rem; border-bottom: 1px solid var(--line); overflow: visible; }
+  .j-side > * { grid-column: 1; }
+  .j-side .eyebrow { margin-bottom: .6rem; }
+  .j-head { font-size: clamp(2.3rem, 6.4vw, 3.6rem); margin: 0 0 .5rem; }
+  .j-proj, .j-note { max-width: none; } .j-note { margin-top: .15rem; }
+  .j-bar { display: none; } .j-count { margin: .15rem 0 0; }
+  .j-go { grid-column: 2; grid-row: 1 / span 5; } .j-fix { margin-top: .5rem; justify-self: start; }
+  .j-days { padding: 1.4rem 1.4rem 30vh; }
+  .all-days-l { display: none; }
+}
+@media (max-width: 640px) {
+  .j-side { display: block; padding: calc(1.2rem + env(safe-area-inset-top)) 1.2rem 1rem; }
+  .j-note, .j-count, .j-go { display: none; } .j-proj { font-size: 1rem; } .j-head { margin-bottom: .3rem; }
+  .j-days { padding: 1.2rem .9rem 6rem; }
+  .j-grid { grid-template-columns: repeat(5, 1fr); } .j-seg > header { flex-direction: column; gap: .25rem; }
+}

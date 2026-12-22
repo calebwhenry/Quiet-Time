@@ -91,8 +91,10 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 .pill-nav a:hover { color: #fff; background: rgba(255,255,255,.1); }
 .pill-nav .sync { margin-left: .3rem; }
 .pill-nav a { white-space: nowrap; }
+@media (min-width: 641px) and (max-width: 1120px) { .topbar { gap: .6rem; } .topbar .links { gap: 0; } .topbar .links a { font-size: 13px; padding: .4rem .42rem; } }
+@media (min-width: 641px) and (max-width: 900px) { .topbar .wordmark span { display: none; } .topbar { flex-wrap: nowrap; } .topbar .links { order: 0; flex-basis: auto; } .topbar .links a { font-size: 12.5px; padding: .4rem .42rem; } .topbar .sync { font-size: 0; gap: 0; padding: .4rem; } }
 @media (max-width: 1000px) { .pill-nav { gap: 0; padding-left: 5px; } .pill-nav a { font-size: 12.5px; padding: .45rem .5rem; } }
-@media (max-width: 900px) { .pill-nav a { font-size: 12px; padding: .45rem .38rem; } .pill-nav .sync { font-size: 0; gap: 0; padding: .4rem; margin-left: .15rem; } }
+@media (max-width: 900px) { .stage-nav .wordmark span { display: none; } .pill-nav a { font-size: 12px; padding: .45rem .38rem; } .pill-nav .sync { font-size: 0; gap: 0; padding: .4rem; margin-left: .15rem; } }
 .pill-nav button.icon-btn { color: #fff; }
 
 .btn-light { display: inline-flex; align-items: center; gap: .55rem; background: #fff; color: #141728; border: 0; border-radius: 999px; padding: .95rem 1.5rem; font: 500 15px/1 var(--sans); min-height: 50px; cursor: pointer; transition: transform .35s var(--ease), box-shadow .35s var(--ease); box-shadow: 0 6px 24px rgba(5,8,20,.25); }

@@ -47,6 +47,13 @@ export const isOT = (b: number) => b <= 39;
 
 export function lastVerse(b: number, c: number) { return CHAPTERS[b - 1]?.[c - 1] ?? 0; }
 
+/** The chapter before or after, running on from one book into the next. */
+export function stepChapter({ b, c }: { b: number; c: number }, d: 1 | -1): { b: number; c: number } | null {
+  if (CHAPTERS[b - 1]?.[c - 1 + d]) return { b, c: c + d };
+  const o = CHAPTERS[b - 1 + d];
+  return o ? { b: b + d, c: d > 0 ? 1 : o.length } : null;
+}
+
 /** All verse ids in an inclusive range, from the bundled structure (numbers only). */
 export function verseIdsInRange(s: number, e: number): number[] {
   const out: number[] = [];

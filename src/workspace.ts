@@ -1,5 +1,5 @@
 import { compare } from "./compare";
-import { verseIdsInRange, splitId, BOOK_NAMES, formatId, type Ref } from "./books";
+import { verseIdsInRange, splitId, vid, lastVerse, stepChapter, BOOK_NAMES, formatId, type Ref } from "./books";
 import { getTx, saveTx, pullTx, getVerses, setProgress, resolveConflict, type Plan, type TxRec, type Verse } from "./store";
 import { h, esc, syncBadge, themeToggle, fmtDate, addDays, armDeadKeyGuard, stripDeadKey } from "./ui";
 import { notesPanel } from "./notes";
@@ -11,6 +11,9 @@ import { loadPlaces, linkedText, openMapOverlay, openMapDocked, eraForVerse } fr
 import { setAssistantContext } from "./assistant";
 import { loadChapter, tokenize, linksFor, diffMarks, wordNodes, layoutInterlinear, openWordCard, showDiffTip, hideDiffTip, loadFonts, type ILChapter } from "./interlinear";
 
+type Chap = { b: number; c: number };
+/** A verse as it stands in the Scripture column (today's or any other). */
+interface RefV { id: number; text: string; el: HTMLElement }
 interface VerseCtl {
   id: number;
   source?: Verse;
@@ -19,11 +22,11 @@ interface VerseCtl {
   backdrop: HTMLElement;
   hint: HTMLElement;
   row: HTMLElement;
-  refEl?: HTMLElement;
   composing: boolean;
   firstError: number;
 }
 
+const DAYS_ICON = `<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">${[3, 8, 13].flatMap((y) => [3, 8, 13].map((x) => `<circle cx="${x}" cy="${y}" r="1.7" fill="currentColor"/>`)).join("")}</svg>`;
 const PREF_KEY = "qt-panels";
 type Layout = { cols: [number, number, number]; hidden: [boolean, boolean, boolean] };
 function loadLayout(): Layout {
@@ -65,6 +68,7 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
   const progressEl = h("span", { class: "day-progress" });
   const header = h("header", { class: "topbar ws-top" },
     wordmark("#/"),
+    h("a", { href: "#/write", class: "ghost small all-days", title: "All 365 days" }, h("span", { html: DAYS_ICON }), h("span", { class: "all-days-l" }, "All days")),
     h("div", { class: "day-title" },
       h("strong", {}, `Day ${day}`), h("span", { class: "muted small" }, ` · ${fmtDate(date)}`),
       h("div", { class: "muted small" }, passages.map((p) => p.label.replace(/(\d)-(\d)/g, "$1\u2013$2")).join(" · "))),
@@ -149,8 +153,15 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
   window.addEventListener("resize", onResize);
 
   // ---------- data ----------
+  let active: VerseCtl | null = null;
+  let lastManual = 0;
+  const refVs = new Map<number, RefV>();
+  const activeRef = () => (active ? refVs.get(active.id) : undefined);
+  let refSpan: { first: Chap; last: Chap } | null = null, refEnd = { up: false, down: false };
+  let refGen = 0, extending = false;
   txPanel.append(h("p", { class: "muted pad" }, "Loading…"));
   const ctls: VerseCtl[] = [];
+  const ctlById = new Map<number, VerseCtl>();
   let anySource = false;
   const passageData: { ids: number[]; verses: Map<number, Verse>; tx: Map<number, TxRec> }[] = [];
   for (const p of passages) {
@@ -164,8 +175,9 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
   txPanel.replaceChildren();
   refPanel.replaceChildren();
   const returnBtn = h("button", { class: "return-btn small", hidden: true, onclick: () => { lastManual = 0; returnBtn.hidden = true; scrollRefToActive(true); } }, "↓ Return to current verse");
+  const refWhere = h("div", { class: "ref-where", "aria-hidden": "true" });
   const refScroll = h("div", { class: "ref-scroll" });
-  refPanel.append(refScroll, returnBtn);
+  refPanel.append(refWhere, refScroll, returnBtn);
   if (!anySource) {
     refScroll.append(h("div", { class: "notice" },
       h("strong", {}, "NIV 1984 text not imported yet."),
@@ -175,17 +187,12 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
   passages.forEach((p, pi) => {
     const { ids, verses, tx } = passageData[pi];
     txPanel.append(h("h2", { class: "passage-title" }, p.label.replace(/(\d)-(\d)/g, "$1\u2013$2")));
-    const refSection = h("div", { class: "ref-passage" }, h("h2", { class: "passage-title" }, p.label.replace(/(\d)-(\d)/g, "$1\u2013$2")));
-    refScroll.append(refSection);
     let lastChap = -1;
-    let refPara: HTMLElement | null = null;
     for (const id of ids) {
       const { b, c, v } = splitId(id);
       if (c !== lastChap) {
         const heading = `${BOOK_NAMES[b - 1]} ${c}`;
         txPanel.append(h("h3", { class: "chapter" }, heading));
-        refPara = h("p", { class: "ref-chapter" });
-        refSection.append(h("h3", { class: "chapter" }, heading), refPara);
         lastChap = c;
       }
       const source = verses.get(id);
@@ -203,49 +210,124 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
         h("button", { class: "vnum", tabindex: "-1", title: formatId(id), onclick: () => ta.focus() }, String(v)),
         h("div", { class: "field" }, backdrop, ta), hint);
       txPanel.append(row);
-      let refEl: HTMLElement | undefined;
-      if (source && refPara) {
-        refEl = h("span", { class: "ref-v", "data-id": String(id) }, h("sup", {}, String(v)), " ", h("span", { class: "vt" }, source.text.replace(/--/g, "\u2014")), " ");
-        refEl.addEventListener("click", (e) => {
-          const pl = (e.target as HTMLElement).closest<HTMLElement>(".place");
-          if (pl) { e.stopPropagation(); openMapInPanel(pl.dataset.place!, id); return; }
-          ta.focus();
-        });
-        refPara.append(refEl);
-      }
-      const ctl: VerseCtl = { id, source, rec, ta, backdrop, hint, row, refEl, composing: false, firstError: -1 };
+      const ctl: VerseCtl = { id, source, rec, ta, backdrop, hint, row, composing: false, firstError: -1 };
       ctls.push(ctl);
+      ctlById.set(id, ctl);
       wire(ctl);
     }
   });
   txPanel.append(h("div", { class: "end-of-day" }, h("p", { class: "muted" }, "End of today’s passages."),
+    h("a", { href: "#/write", class: "ghost" }, "All days"),
     day < plan.days.length ? h("a", { href: `#/day/${day + 1}`, class: "ghost" }, `Day ${day + 1} ›`) : null));
 
   // Place names in the Scripture panel become quiet links to the map (no colour, no underline).
-  loadPlaces().then(() => { for (const c of ctls) renderRef(c); }).catch(() => {});
-  loadNames().then(() => { for (const c of ctls) renderRef(c); }).catch(() => {});
+  const renderAllRefs = () => { for (const r of refVs.values()) renderRef(r); };
+  loadPlaces().then(renderAllRefs).catch(() => {});
+  loadNames().then(renderAllRefs).catch(() => {});
   // The NIV's paragraphs and section titles: shown in both columns, never typed or checked.
-  loadParagraphs().then((on) => {
-    if (!on || !root.contains(grid)) return;
+  const paragraphs = loadParagraphs().catch(() => false);
+  paragraphs.then((on) => {
+    if (!on || !grid.isConnected) return;
     let prev: VerseCtl | null = null;
     for (const c of ctls) {
       const first = !prev || Math.floor(prev.id / 1000) !== Math.floor(c.id / 1000);
-      if (first && isPoetry(c.id)) c.refEl?.parentElement?.classList.add("poetry");
-      c.refEl?.before(...beforeVerse(c.id, first));
       for (const m of titlesBefore(c.id)) c.row.before(h("p", { class: `tx-title ${m[2]}` }, String(m[3])));
       if (!first && startsParagraph(c.id)) c.row.classList.add("para-start");
-      renderRef(c);
       prev = c;
     }
-    if (active) scrollRefToActive(true);
+    // The Scripture column was already up without them (first time on a new device): lay it out again.
+    if (active && refVs.size && !refScroll.querySelector(".ly-para, .ly-line, .sec-title")) showScripture(active.id);
   });
 
-  function renderRef(c: VerseCtl) {
-    const t = c.refEl?.querySelector<HTMLElement>(".vt");
-    if (!t || !c.source || !c.refEl) return;
-    const text = c.source.text.replace(/--/g, "\u2014");
-    const isIl = ilOn && active === c;
-    c.refEl.classList.toggle("il-active", isIl);
+  // ---------- the Scripture column ----------
+  // The whole Bible, opened at the chapter being written: chapters are added above and below as he scrolls,
+  // running on from book to book. Writing in another book moves the column there.
+  async function buildChapter({ b, c }: Chap): Promise<{ at: Chap; el: HTMLElement; vs: RefV[] } | null> {
+    const s = vid(b, c, 1), e = vid(b, c, lastVerse(b, c)), ids = verseIdsInRange(s, e);
+    const [verses] = await Promise.all([getVerses(s, e, ids.length), Promise.race([paragraphs, new Promise((ok) => setTimeout(ok, 800))])]);
+    if (!verses.size) return null;
+    const para = h("p", { class: `ref-chapter${isPoetry(s) ? " poetry" : ""}` });
+    const vs: RefV[] = [];
+    for (const id of ids) {
+      const text = verses.get(id)?.text.replace(/--/g, "\u2014");
+      if (text == null) continue;
+      const mine = ctlById.get(id);
+      const el = h("span", { class: `ref-v${mine ? " mine" : ""}${mine?.row.dataset.status === "complete" ? " done" : ""}${active?.id === id ? " active" : ""}`, "data-id": String(id) },
+        h("sup", {}, String(splitId(id).v)), " ", h("span", { class: "vt" }), " ");
+      para.append(...beforeVerse(id, !vs.length), el);
+      vs.push({ id, text, el });
+    }
+    return { at: { b, c }, el: h("section", { class: `ref-chap${c === 1 ? " book-start" : ""}`, "data-ch": `${BOOK_NAMES[b - 1]} ${c}` }, h("h2", { class: "passage-title" }, `${BOOK_NAMES[b - 1]} ${c}`), para), vs };
+  }
+  function adopt(ch: { at: Chap; vs: RefV[] }) {
+    for (const r of ch.vs) { refVs.set(r.id, r); renderRef(r); }
+    loadIl(ch.at).then(() => { for (const r of ch.vs) renderRef(r); }).catch(() => {});
+  }
+  async function showScripture(id: number) {
+    const gen = ++refGen;
+    const { b, c } = splitId(id), here = { b, c };
+    const built = await Promise.all([stepChapter(here, -1), here, stepChapter(here, 1)].map((x) => (x ? buildChapter(x) : null)));
+    if (gen !== refGen || !built[1]) return;
+    const chs = built.filter((x) => !!x);
+    refVs.clear();
+    refSpan = { first: chs[0].at, last: chs[chs.length - 1].at };
+    refEnd = { up: false, down: false };
+    refScroll.replaceChildren(...chs.map((x) => x.el));
+    chs.forEach(adopt);
+    lastManual = 0;
+    scrollRefToActive(true, true);
+    paintWhere();
+    extendRef();
+  }
+  /** Keep a screen or two of chapters ready beyond both edges. */
+  async function extendRef() {
+    if (extending || !refSpan || !refScroll.clientHeight) return;
+    extending = true;
+    try {
+      for (let i = 0; i < 8 && refSpan; i++) {
+        const gen = refGen, view = refScroll.clientHeight;
+        const down = !refEnd.down && refScroll.scrollHeight - refScroll.scrollTop - view < view * 2 ? stepChapter(refSpan.last, 1) : null;
+        const up = !down && !refEnd.up && refScroll.scrollTop < view * 1.5 ? stepChapter(refSpan.first, -1) : null;
+        const at = down ?? up;
+        if (!at) break;
+        const ch = await buildChapter(at);
+        if (gen !== refGen) continue;
+        if (!ch) { refEnd[down ? "down" : "up"] = true; continue; } // offline and not on this device
+        if (down) { refScroll.append(ch.el); refSpan.last = at; adopt(ch); }
+        else {
+          const from = refScroll.scrollHeight;
+          refScroll.prepend(ch.el); refSpan.first = at; adopt(ch);
+          refScroll.scrollTop += refScroll.scrollHeight - from; // what he's reading stays where it is
+        }
+      }
+    } finally { extending = false; }
+  }
+  function paintWhere() {
+    const top = refScroll.getBoundingClientRect().top + refScroll.clientHeight * .33;
+    let name = "";
+    for (const s of refScroll.querySelectorAll<HTMLElement>(".ref-chap")) { if (s.getBoundingClientRect().top > top) break; name = s.dataset.ch!; }
+    if (name && refWhere.textContent !== name) refWhere.textContent = name;
+  }
+  let whereRaf = 0, idle = 0;
+  refScroll.addEventListener("scroll", () => {
+    cancelAnimationFrame(whereRaf); whereRaf = requestAnimationFrame(paintWhere);
+    clearTimeout(idle); idle = window.setTimeout(extendRef, 120); // once it rests, so a flick or a glide isn't cut short
+  }, { passive: true });
+  window.addEventListener("online", () => { if (!grid.isConnected) return; refEnd = { up: false, down: false }; extendRef(); });
+  refScroll.addEventListener("click", (e) => {
+    const t = e.target as HTMLElement, v = t.closest<HTMLElement>(".ref-v");
+    if (!v) return;
+    const id = Number(v.dataset.id), pl = t.closest<HTMLElement>(".place");
+    if (pl) { e.stopPropagation(); openMapInPanel(pl.dataset.place!, id); return; }
+    ctlById.get(id)?.ta.focus();
+  });
+
+  function renderRef(c: RefV | undefined) {
+    const t = c?.el.querySelector<HTMLElement>(".vt");
+    if (!c || !t) return;
+    const text = c.text;
+    const isIl = ilOn && active?.id === c.id;
+    c.el.classList.toggle("il-active", isIl);
     const { b, c: ch, v } = splitId(c.id);
     const data = ilData.get(`${b}/${ch}`) ?? null;
     if (!ilOn && !data?.d.length) { t.replaceChildren(...linkedText(text, c.id)); breakVerse(t, c.id); return; }
@@ -265,21 +347,17 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
       },
     });
   }
-  async function loadIl() {
-    const keys = new Set(ctls.map((c) => { const { b, c: ch } = splitId(c.id); return `${b}/${ch}`; }));
-    await Promise.all([...keys].filter((k) => !ilData.has(k)).map(async (k) => {
-      const [b, ch] = k.split("/").map(Number);
-      ilData.set(k, await loadChapter(b, ch));
-    }));
+  async function loadIl({ b, c }: Chap) {
+    const k = `${b}/${c}`;
+    if (!ilData.has(k)) ilData.set(k, await loadChapter(b, c));
   }
   async function setIl(on: boolean) {
     ilOn = on;
     localStorage.setItem("qt-il", on ? "1" : "0");
     ilBtn.setAttribute("aria-pressed", String(on));
     hideDiffTip();
-    if (on) { loadFonts(); await loadIl(); }
-    if (ilOn !== on) return;
-    for (const c of ctls) renderRef(c);
+    if (on) loadFonts();
+    renderRef(activeRef());
     lastManual = 0; scrollRefToActive(true);
   }
   let ilW = 0, ilRaf = 0;
@@ -287,8 +365,11 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
     if (!ilOn || refScroll.clientWidth === ilW) return;
     ilW = refScroll.clientWidth;
     cancelAnimationFrame(ilRaf);
-    ilRaf = requestAnimationFrame(() => { if (active) renderRef(active); });
+    ilRaf = requestAnimationFrame(() => renderRef(activeRef()));
   }).observe(refScroll);
+  // Shown again after being hidden (or first laid out): find the place and fill the edges.
+  let refW = 0;
+  new ResizeObserver(() => { const w = refScroll.clientWidth; if (w && !refW && refSpan) { scrollRefToActive(true, true); paintWhere(); extendRef(); } refW = w; }).observe(refScroll);
   refScroll.addEventListener("pointerover", (e) => {
     const dw = (e.target as HTMLElement).closest<HTMLElement>(".w.dw");
     if (!dw) return;
@@ -350,9 +431,6 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
   updateProgress();
 
   // ---------- behaviour ----------
-  let active: VerseCtl | null = null;
-  let lastManual = 0;
-
   function evaluate(c: VerseCtl, persist: boolean): boolean {
     const typed = c.ta.value;
     let status: TxRec["status"];
@@ -371,7 +449,7 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
     }
     const wasComplete = c.rec.status === "complete";
     c.row.dataset.status = status;
-    c.refEl?.classList.toggle("done", status === "complete");
+    refVs.get(c.id)?.el.classList.toggle("done", status === "complete");
     if (c.rec.conflict) showConflict(c);
     const changed = typed !== c.rec.typed || status !== c.rec.status;
     if (changed) {
@@ -453,14 +531,14 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
     if (active === c) return;
     const prev = active;
     prev?.row.classList.remove("active");
-    prev?.refEl?.classList.remove("active");
+    if (prev) refVs.get(prev.id)?.el.classList.remove("active");
     active = c;
     c.row.classList.add("active");
-    c.refEl?.classList.add("active");
-    if (ilOn) { if (prev) renderRef(prev); renderRef(c); }
+    activeRef()?.el.classList.add("active");
+    if (ilOn) { if (prev) renderRef(refVs.get(prev.id)); renderRef(activeRef()); }
     setAssistantContext({ verse_id: c.id, day, passages: passages.map((p) => ({ s: p.start_id, e: p.end_id })) });
     notes.setVerse(c.id);
-    scrollRefToActive(false);
+    if (activeRef()) scrollRefToActive(false); else if (c.source) showScripture(c.id);
     requestAnimationFrame(() => scrollTxToCaret(c));
     setProgress({ plan_id: plan.id, current_day: day, verse_id: c.id, caret: c.ta.selectionStart });
   }
@@ -468,15 +546,15 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
   // Auto-scroll the reference text as the caret progresses, but never fight manual browsing.
   ["wheel", "touchmove", "keydown"].forEach((ev) => refScroll.addEventListener(ev, () => {
     lastManual = Date.now();
-    returnBtn.hidden = !active?.refEl;
+    returnBtn.hidden = !activeRef();
   }, { passive: true }));
-  function scrollRefToActive(force: boolean) {
-    const el = active?.refEl;
+  function scrollRefToActive(force: boolean, jump = false) {
+    const el = activeRef()?.el;
     if (!el || refPanel.hidden) return;
     if (!force && Date.now() - lastManual < 15000) { returnBtn.hidden = false; return; }
     const box = refScroll.getBoundingClientRect(), r = el.getBoundingClientRect();
     if (force || r.top < box.top + box.height * 0.2 || r.bottom > box.top + box.height * 0.7) {
-      refScroll.scrollTo({ top: refScroll.scrollTop + r.top - box.top - box.height * 0.3, behavior: "smooth" });
+      refScroll.scrollTo({ top: refScroll.scrollTop + r.top - box.top - box.height * 0.3, behavior: jump ? "auto" : "smooth" });
     }
     returnBtn.hidden = true;
   }
@@ -525,7 +603,6 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
 
   // Different-word shading is always on, so chapter data loads with the page.
   if (ilOn) setIl(true);
-  else loadIl().then(() => { for (const c of ctls) renderRef(c); }).catch(() => {});
 
   // Restore position: requested verse, else saved progress, else first unfinished verse.
   const target = ctls.find((c) => c.id === focusVerse) ?? ctls.find((c) => c.row.dataset.status !== "complete" && c.row.dataset.status !== "unverified") ?? ctls[0];
@@ -533,7 +610,7 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
     target.ta.focus({ preventScroll: true });
     target.ta.setSelectionRange(target.ta.value.length, target.ta.value.length);
     target.row.scrollIntoView({ block: "center" });
-    lastManual = 0; scrollRefToActive(true);
+    lastManual = 0;
   }
 
   // Background: pull cloud state for today's ranges and merge (other devices).

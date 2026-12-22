@@ -13,7 +13,8 @@ with live accuracy checking, passage-linked notes and a notebook for your own le
 | Reading plan generator / validator | `tools/generate_plan.py`, `tools/validate_plan.py` → `plan/plan.json`, `plan/plan.csv`, `plan/PLAN.md` |
 | Live comparison (typing policy) | `src/compare.ts` (+ `compare.test.ts`) |
 | Local-first saving & sync | `src/store.ts` (IndexedDB queue → `save_transcriptions` / `save_doc` RPCs with revision checks) |
-| Workspace (Scripture / Transcribe / Notes) | `src/workspace.ts` |
+| Transcribe: the 365 days, pace and projected finish | `src/journey.ts`, `src/progress.ts` (+ `progress.test.ts`) |
+| Workspace (Scripture / Transcribe / Notes) | `src/workspace.ts` (the Scripture column runs through the whole Bible, chapter by chapter) |
 | Paragraphs, poetry lines and section titles | `src/layout.ts`; built by `tools/build_layout.py` into a private file, picked once in Settings, kept in `user_progress.prefs` (owner-only). **Never commit it: the titles are copyrighted.** |
 | Notebook (My lesson / Taking notes) | `src/study.ts`; old sermon drafts are copied in by `src/lessons.ts` |
 | Schema + RLS | `supabase/migrations/0001_init.sql`, seed in `supabase/seed/` |

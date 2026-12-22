@@ -104,11 +104,36 @@ export async function pullTx(s: number, e: number): Promise<number[]> {
   const { data, error } = await sb.from("transcriptions").select("verse_id,typed,status,revision")
     .gte("verse_id", s).lte("verse_id", e);
   if (error) throw error;
+  return mergeTx(data as TxRec[], s, e);
+}
+export const allTx = () => idb.getAll<TxRec>("tx");
+
+/** Everything written on any device since the last look, so the whole year can be shown (and read offline). */
+export async function pullAllTx(): Promise<number> {
+  const since = (await idb.get<string>("kv", "pulled:tx")) ?? "1970-01-01T00:00:00Z";
+  let maxTs = since, changed = 0;
+  for (let after = 0; ;) { // paged by verse, which never moves, so nothing is missed while other devices write
+    const { data, error } = await sb.from("transcriptions").select("verse_id,typed,status,revision,updated_at")
+      .gt("updated_at", since).gt("verse_id", after).order("verse_id").limit(1000);
+    if (error) throw error;
+    if (!data.length) break;
+    const rows = data as (TxRec & { updated_at: string })[];
+    after = rows[rows.length - 1].verse_id;
+    changed += (await mergeTx(rows, rows[0].verse_id, after)).length;
+    for (const x of rows) if (x.updated_at > maxTs) maxTs = x.updated_at;
+    if (rows.length < 1000) break;
+  }
+  // Look back a few minutes next time: a save already on its way can carry a slightly earlier time.
+  if (maxTs !== since) await idb.put("kv", new Date(new Date(maxTs).getTime() - 300_000).toISOString(), "pulled:tx");
+  return changed;
+}
+
+async function mergeTx(data: TxRec[], s: number, e: number): Promise<number[]> {
   const changed: number[] = [];
   const local = await idb.getAll<TxRec>("tx", idb.range(s, e));
   const byId = new Map(local.map((r) => [r.verse_id, r]));
   const writes: TxRec[] = [];
-  for (const row of data as TxRec[]) {
+  for (const row of data) {
     const l = byId.get(row.verse_id);
     const isDirty = dirty.has(`tx:${row.verse_id}`);
     if (!l || (!isDirty && l.revision !== row.revision) || (!isDirty && l.typed !== row.typed)) {
