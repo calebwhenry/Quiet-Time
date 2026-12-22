@@ -97,6 +97,8 @@ Drag with a mouse or one finger to pan. Scroll or pinch to zoom. **View all** fi
 
 All profiles include the STEP historical setting, indexed books and first/last passages, namesake disambiguation and a cited family overview. The Profile tab also includes editorial life summaries and key passage references for selected figures. Sparse records expose the available passages rather than supplying invented details.
 
+**Ask about this person** sits at the foot of every profile. The open profile (names, setting, references and family links, never verse text) is sent with the question to the existing `assistant` function in its own conversation, so follow-ups work and the study companion’s chat is untouched. No server change is needed.
+
 The largest connected family occupies the center. Smaller disconnected families and isolated records are arranged by their earliest indexed passage. Coordinates are fixed at build time. Proximity does not establish kinship. Extra links such as siblings appear when a person is selected.
 
 The compressed name index loads when rendering Scripture. The graph and illustrated portraits load when the record opens. No migration or new key is required. Modern Safari or another browser with gzip DecompressionStream support is required.

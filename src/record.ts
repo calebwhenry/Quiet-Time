@@ -2,6 +2,7 @@ import "./record.css";
 import { familyCanvas } from "./familyCanvas";
 import { isolateLineage, type Lineage } from "./lineage";
 import { h } from "./ui";
+import { personAsk, personBrief } from "./personAsk";
 import { formatId, BOOK_NAMES, splitId } from "./books";
 import { getVersesByIds } from "./store";
 import { readPeople } from "./people";
@@ -185,6 +186,29 @@ async function mount(host: HTMLElement, ids: number[], key: string | null, close
       hideBio(); atlas.canvas.focus();
     }
   });
+  // A new question grows the profile on small screens and brings its answer into view.
+  // As the answer grows, the question settles near the top, unless the reader scrolls.
+  let follow=true;
+  for(const t of ["wheel","touchmove"])bio.addEventListener(t,()=>{follow=false;},{passive:true});
+  bio.addEventListener("gr-asked",e=>{
+    const {mine,fresh}=(e as CustomEvent<{mine:HTMLElement;fresh:boolean}>).detail, scroll=mine.closest(".gr-scroll");
+    if(fresh){follow=true;bio.classList.add("gr-asking");}
+    if(follow)requestAnimationFrame(()=>{ if(scroll)scroll.scrollTop+=mine.getBoundingClientRect().top-scroll.getBoundingClientRect().top-48; });
+  });
+  // Phones and tablets: keep the question box above the on-screen keyboard.
+  const vv=window.visualViewport;
+  const lift=()=>{
+    if(!host.isConnected){vv?.removeEventListener("resize",lift);vv?.removeEventListener("scroll",lift);return;}
+    const typing=bio.contains(document.activeElement)&&document.activeElement!.matches("textarea");
+    const hidden=vv&&typing&&vv.scale<1.05?host.getBoundingClientRect().bottom-(vv.offsetTop+vv.height):0;
+    lifted=hidden>60?Math.round(hidden):0;
+    host.style.setProperty("--lift",lifted+"px");
+    host.classList.toggle("gr-typing",lifted>0);
+  };
+  let lifted=0;
+  vv?.addEventListener("resize",lift);
+  vv?.addEventListener("scroll",lift);
+  bio.addEventListener("focusout",()=>setTimeout(lift,60));
   host.addEventListener("pointerdown",e=>{
     const t = e.target as Element;
     if (!t.closest(".gr-find")) results.hidden=true;
@@ -302,14 +326,20 @@ async function mount(host: HTMLElement, ids: number[], key: string | null, close
     exit.setAttribute("aria-label","Close person details");
     const isolate=button(lineage?.root===current?"Show everyone":"Isolate lineage",toggleLineage,"gr-isolate");
     isolate.setAttribute("aria-pressed",String(lineage?.root===current));
-    bio.replaceChildren(exit,h("div",{class:"gr-heading"},portrait(p),h("div",{},
+    const opened=verse&&ids.includes(current)?verse:undefined;
+    const ask=personAsk(p.key,p.name,()=>personBrief(p,
+      family.map(r=>({name:people[r.id].name,label:r.label,status:statusText[r.link.status],ref:r.link.refs[0]})),
+      people.filter(q=>q!==p&&clean(q.name)===clean(p.name)).length,opened),opened);
+    bio.classList.toggle("gr-asking",ask.started());
+    const scroll=h("div",{class:"gr-scroll"},exit,h("div",{class:"gr-heading"},portrait(p),h("div",{},
       h("small",{},p.group || (p.sex==="Group" ? "Household or group" : formatId(p.verses[0]))),
       h("h2",{},p.name))), isolate, h("p",{},p.bio),
       ...(p.aliases.length ? [h("small",{},"Also indexed as "+p.aliases.join(", "))] : []),
       ...(p.collective ? [h("p",{class:"gr-warning"},"Some occurrences refer to the tribe or nation that bears this name.")] : []),
-      ...(verse && ids.includes(current) ? [reference(verse)] : []),tabs,body);
+      ...(verse && ids.includes(current) ? [reference(verse)] : []),tabs,body,ask.log);
+    bio.replaceChildren(scroll,ask.bar);
     tabs.querySelector("button")!.click();
-    bio.scrollTop=0;
+    scroll.scrollTop=0;
   }
 
   function showPerson() {
