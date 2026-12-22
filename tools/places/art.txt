@@ -53,15 +53,12 @@ a0aa8cf|Brooklyn Museum - The Piscina Probatica or Pool of Bethesda (La piscine 
 af8ce6a,a6343cc,a2735ff,a0f4ea8|David Roberts - Petra, Eastern End of the Valley - 1927.127 - Cleveland Museum of Art.jpg|p|Petra, David Roberts, 1839
 a2735ff,ae981db|El Khasne, Petra Frederic Edwin Church.jpg|p|The Treasury at Petra, Frederic Church, 1874
 a160272|David Roberts - Sur or Tsor, Ancient Tyre from the Isthmus - 1927.135 - Cleveland Museum of Art.jpg|p|Tyre from Alexander’s causeway, David Roberts, 1839
-a98e4d7|Sidon April 28th 1839 - David Roberts, R.A. LCCN2002717519.jpg|p|Sidon, David Roberts, 1839
 a85151a,ae00861,a375f5a|David Roberts - Hebron - 1927.140 - Cleveland Museum of Art.jpg|p|Hebron, David Roberts, 1839
 a85151a,aeb9e97|Edward lear a view of the city of hebron with camels and figures in th112451).jpg|p|Hebron, Edward Lear, 1800s
 aa8edd2|David Roberts - Gaza - 1927.138 - Cleveland Museum of Art.jpg|p|Gaza, David Roberts, 1839
-a112427|Bethlehem April 6th 1839 LCCN2002717531.jpg|p|Bethlehem, David Roberts, 1839
 a112427|David Roberts - Shrine of the Nativity, Bethlehem - 1927.108 - Cleveland Museum of Art.jpg|p|The grotto of the Nativity, David Roberts, 1839
 af5884f|David Roberts - Convent of the Terra-Santa, Nazareth - 1927.94 - Cleveland Museum of Art.jpg|p|Nazareth, David Roberts, 1839
 adf74d4,a30e967,aa5cc66|David Roberts - Entrance to Nablus - 1927.133 - Cleveland Museum of Art.jpg|p|Nablus, beside ancient Shechem, David Roberts, 1839
-a27b472,a282dce|Jacobs Well at Shechem April 17th 1839 LCCN2002717488.jpg|p|Jacob’s Well, David Roberts, 1839
 a231f80,ac9a77c,aaf03fa|David Roberts - Jericho - 1927.106 - Cleveland Museum of Art.jpg|p|Jericho, David Roberts, 1839
 aaf03fa,aca767b|David Roberts - Encampment of Pilgrims, Jericho - 1927.74 - Cleveland Museum of Art.jpg|p|Pilgrims camped at Jericho, David Roberts, 1839
 abfba2a,a9bb03e,ae50cf1|David Roberts - Convent of St. Catherine with Mount Horeb - 1927.90 - Cleveland Museum of Art.jpg|p|St Catherine’s beneath Mount Sinai, David Roberts, 1839
@@ -71,10 +68,7 @@ a294859|David Roberts - Lower Pool of Siloam, Valley of Jehoshaphat - 1927.100 -
 ad8027f|David Roberts - Tomb of Aaron, Summit of Mount Horeb - 1927.93 - Cleveland Museum of Art.jpg|p|The traditional tomb of Aaron, David Roberts, 1839
 a041bb3|David roberts ra distant view of sebaste ancient samaria112734).jpg|p|Samaria’s hill, David Roberts
 ae023a9|Market in Jaffa by Gustav Bauernfeind, 1887.jpg|p|Market in Jaffa, Gustav Bauernfeind, 1887
-ae023a9|Jaffa March 26th 1839 - David Roberts, R.A. LCCN2002717507.jpg|p|Joppa, David Roberts, 1839
-a4f35bc|Bethany April 1st 1839 - David Roberts, R.A. LCCN2002717532.jpg|p|Bethany, David Roberts, 1839
 ae686c9,a6e060d,aa54aa4|David Roberts - Banks of the Jordan - 1927.78 - Cleveland Museum of Art.jpg|p|Pilgrims bathing in the Jordan, David Roberts, 1839
-acd63ee,aa516c2|Mount Tabor from the Plain of Esdraelon April 19th 1839 LCCN2002717475.jpg|p|Mount Tabor from the plain, David Roberts, 1839
 a0c71dc,ac2192b|David Roberts - Circular Temple at Baalbec - 1927.130 - Cleveland Museum of Art.jpg|p|The temples at Baalbek, David Roberts, 1839
 af0ac29|Fortress of Akabah Arabia Petra Feb. 28th 1839 - David Roberts, R.A. LCCN2002717552.jpg|p|Aqaba, David Roberts, 1839
 a8e53d5|Isle of Graia3.jpg|p|The island fort near Elath, David Roberts, 1839

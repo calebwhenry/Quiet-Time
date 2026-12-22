@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
 import { commonsImage, commonsPage, worshipAt, type InfoData } from "./placeInfo";
 import { ERA_IDS } from "./places";
+import info from "../public/map/info.json";
+import placeData from "../public/map/places.json";
 
-const d: InfoData = JSON.parse(readFileSync("public/map/info.json", "utf8"));
-const places: { id: string; n: string }[] = JSON.parse(readFileSync("public/map/places.json", "utf8")).places;
+const d: InfoData = info as unknown as InfoData;
+const places: { id: string; n: string }[] = placeData.places;
 const id = (n: string) => places.find((p) => p.n === n)!.id;
 
 describe("place notes", () => {

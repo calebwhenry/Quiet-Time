@@ -207,13 +207,15 @@ for p in places:
 LIC = {"CC-Zero": "CC0", "CC-PD-Mark": "Public domain", "PD": "Public domain", "attribution": "Attribution", "GFDL": "GFDL", "FAL": "Free Art License", "GPL": "GPL", "OGL-1.0": "OGL 1.0"}
 def lic(s): return LIC.get(s) or re.sub(r"^CC BY SA", "CC BY-SA", s.replace("-", " "))
 photos, pix = [], {}
+# Gone from Commons, or not a view of the place (maps, airports, military posts, stock scenery).
+DROP = {n.replace(" ", "_") for n in """CanaanMap.jpg|Antiochia su Oronte.PNG|Ajrud.jpg|Roman provinces of Illyricum, Macedonia, Dacia, Moesia, Pannonia and Thracia.jpg|Valle di Betania - panoramio.jpg|Nella Valle - panoramio (1).jpg|CanaanMap.jpg|Roman provinces of Illyricum, Macedonia, Dacia, Moesia, Pannonia and Thracia.jpg|Ancient and contemporary cities in Dalmatia.jpg|Landfill, where once stood the village Benei Barak.jpg|Ben Gurion International Airport Terminal 4.jpg|Brockhaus and Efron Jewish Encyclopedia e14 213-0.jpg|قذائف تم تحويلها لأصيص نباتات في عربين بريف دمشق.jpg|Carcom IDF military post in south Lebanon 1998.jpg|LATRUN ARMOURED CORPS MUSEUM.JPG|704-609 phosphates train to Dimona.JPG|Meso2mil.JPG|Tuscany Landscape Volterra Italy Landscape Photography (158574951).jpeg|Герметрия сквера - panoramio.jpg|סיני.jpg|سيناء في مربع.jpg|Katif Reservoir.jpg|Hotzvimview.jpg|Ramot, Beersheba IMG 5834.jpg|Jiftlik Police Station8245.JPG|The Jiftlik Police Station - photo -15.jpg|Highway 35 in Jordan 1.jpg|Berrak Deniz... - panoramio.jpg""".split("|")}
 SKIP = re.compile(r"\b(map|plan|diagram|logo|flag|coat of arms|chart|scheme|locator)\b", re.I)
 def photo(img):
     if img["id"] in pix: return pix[img["id"]]
     u = img.get("file_url") or ""
     m = re.match(r"https://upload\.wikimedia\.org/wikipedia/commons/([0-9a-f]/[0-9a-f]{2})/(.+)$", u)
     if not m or not re.search(r"\.(jpe?g|png)$", m[2], re.I) or SKIP.search(re.sub(r"[_%\d]+", " ", m[2])): return None
-    if (img.get("width") or 0) < 400: return None
+    if (img.get("width") or 0) < 400 or unquote(m[2]) in DROP: return None
     w, h = img["width"], img["height"]
     if w / h > 4.5: return None
     col = next((t["placeholder"].split(",")[1] for t in (img.get("thumbnails") or {}).values() if t.get("placeholder")), "")
