@@ -247,14 +247,14 @@ async function send() {
   }
 }
 
-/** A one-off question (no history kept). Streams text through onText; resolves with the full answer. */
-export async function askQuick(message: string, context: AssistantCtx & { notebook?: Record<string, string> },
-  on: { text(acc: string): void; tool(label: string): void }, signal?: AbortSignal): Promise<string> {
+interface StreamOn { text(acc: string): void; tool(label: string): void }
+/** Sends one request and streams the answer through `on`; resolves with the full text. */
+async function streamAnswer(payload: object, on: StreamOn, signal?: AbortSignal): Promise<string> {
   const { data: s } = await sb.auth.getSession();
   const res = await fetch(FN_URL, {
     method: "POST", signal,
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${s.session?.access_token ?? ""}`, apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY },
-    body: JSON.stringify({ mode: "quick", message, context }),
+    body: JSON.stringify(payload),
   });
   if (!res.ok || !res.body) {
     let msg = "The assistant isn’t reachable right now.";
@@ -276,10 +276,17 @@ export async function askQuick(message: string, context: AssistantCtx & { notebo
       else if (ev.t === "reset") { acc = ""; on.text(acc); }
       else if (ev.t === "tool") on.tool(ev.label);
       else if (ev.t === "error") throw new Error(ev.d);
+      else if (ev.t === "done") onChanged(ev.changed ?? []);
     }
   }
   return acc.trim();
 }
+/** A one-off question (no history kept). Streams text through onText; resolves with the full answer. */
+export const askQuick = (message: string, context: AssistantCtx & { notebook?: Record<string, string> }, on: StreamOn, signal?: AbortSignal) =>
+  streamAnswer({ mode: "quick", message, context }, on, signal);
+/** A question in its own conversation, separate from the study companion's. Follow-ups are remembered. */
+export const askInThread = (thread_id: string, message: string, context: AssistantCtx, on: StreamOn) =>
+  streamAnswer({ thread_id, message, context }, on);
 /** A handful of topical tags for a notebook page (generated behind the scenes; nothing is kept server-side). */
 export async function suggestTags(title: string, body: string): Promise<string[]> {
   const { data: s } = await sb.auth.getSession();
