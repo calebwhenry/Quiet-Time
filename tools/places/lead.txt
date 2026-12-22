@@ -1,0 +1,43 @@
+# place|god order for a culture: gods put first; +god adds one that is not in the culture's list; @culture limits it
+a1fe6e7|athena
+a815d89|athena
+a5feb15|artemis
+a314765|aphrodite
+ab7bf48|pan
+a6d9af3|sin
+aff43ac|sin
+a6cf75c|sin
+a513646|calf
+a64f355|calf
+a3fc47a|baalzebub
+a30c937|dagon
+aa8edd2|dagon
+a160272|melqart
+a98e4d7|eshmun ashtoreth
+a8ec269|ptah
+a9674fc|amun
+acd9137|ra
+adca4b1|ra
+a6f437a|aphrodite apollo
+aa31dd3|aphrodite +osiris@r-greece
+a75d2c1|asclepius zeus emperor
+a2e65fb|emperor cybele
+aab4a5f|artemis cybele
+af0719d|zeus hermes
+a398e5d|asclepius
+a69c1d4|hadad
+a217d18|marduk
+a70fd5d|ishtar ashur
+a874951|ashur
+ae1f807|nabu ashur
+a538831|+nergal
+a033b84|inshushinak
+a37c8e6|+milcom@judah
+ad81b79|+milcom@judah
+a9ef72b|+baal
+a78e845|baal
+a5db1a6|ishtar
+aee7248|serapis
+a49e1d0|apollo +dionysus@r-greece
+ae41ab4|apollo zeus
+ae067b5|milcom

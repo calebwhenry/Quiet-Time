@@ -1,0 +1,95 @@
+# place ids (comma) | Commons file | kind: r=reconstruction p=painting/print o=object from the period m=model | caption
+a15257a,a84f426|Brooklyn Museum - Reconstruction of Jerusalem and the Temple of Herod (Réconstitution de Jérusalem et du temple d'Hérode) - James Tissot.jpg|r|Jerusalem and Herod’s temple as James Tissot pictured them, 1886–94
+a15257a,aac1fcf,a47c817|Second Temple in model Jerusalem at Israel Museum.jpg|m|Scale model of Herod’s temple, Israel Museum
+a15257a,af20c46,abd9596|David Roberts - Jerusalem from the Mount of Olives - 1927.124 - Cleveland Museum of Art.jpg|p|From the Mount of Olives, drawn by David Roberts in 1839
+aac1fcf,a5c37fd|Brooklyn Museum - Reconstruction of the Temple of Herod Southeast Corner (Reconstitution du temple d'Hérode. Angle sud-est.) - James Tissot.jpg|r|The temple’s southeast corner, imagined by James Tissot
+af301ca,a60f092,a079b21,a3870fe|1867 Edward Poynter - Israel in Egypt.jpg|p|Israel in Egypt, Edward Poynter, 1867
+af301ca,a012705|The finding of Moses, by Lawrence Alma Tadema.jpg|p|The Finding of Moses, Lawrence Alma-Tadema, 1904
+a217d18,a8394b8|Pergamon Museum Berlin 2007089.jpg|o|A lion in glazed brick from Nebuchadnezzar’s throne room, about 600 BC
+a217d18,a32a4f8|Babylonian marriage market.jpg|p|The Babylonian Marriage Market, Edwin Long, 1875
+a217d18|John Martin - Belshazzar's Feast - Google Art Project.jpg|p|Belshazzar’s Feast, John Martin, about 1820
+af725b1|Pieter Bruegel the Elder - The Tower of Babel (Vienna) - Google Art Project - edited.jpg|p|The Tower of Babel, Pieter Bruegel, 1563
+af725b1,a8b7a6b,a6cf75c|Ziggurat of ur.jpg|r|How the ziggurat of Ur may have looked
+a6cf75c,a32a4f8,a5db1a6|Standard of Ur - Peace Panel - Sumer.jpg|o|The “Standard of Ur”, a banquet scene from about 2600 BC
+a3d1321,ae1f807|The Palaces at Nimrud Restored.jpeg|r|Nimrud’s palaces on the Tigris, reconstructed in 1853
+a70fd5d,a3d1321|Artist’s impression of a hall in an Assyrian palace from The Monuments of Nineveh by Sir Austen Henry Layard, 1853.jpg|r|An Assyrian palace hall as its excavator pictured it, 1853
+a70fd5d,a260ff1|Nineveh Adad gate exterior entrance far2.JPG|o|Nineveh’s Adad Gate, partly rebuilt on its foundations
+a3cc590|Lachish Relief, British Museum 4.jpg|o|Assyria’s own carving of the siege of Lachish, about 700 BC
+ab9696f|Persepolis vue d'oiseau Chipiez.jpg|r|Persepolis from the air, reconstructed by Charles Chipiez, 1884
+a033b84,ab9696f|Persepolis Reconstruction Apadana Chipiez.jpg|r|A Persian audience hall like the one at Susa, by Charles Chipiez, 1884
+a1fe6e7,a4492a0|Akropolis by Leo von Klenze.jpg|r|The Acropolis in its glory, Leo von Klenze, 1846
+a815d89,a1fe6e7|Raphael - St Paul Preaching at Athens c.1515-6.jpg|p|Paul Preaching at Athens, Raphael, 1515
+a1fe6e7|Parthenon (1871) Frederic Edwin Church.jpg|p|The Parthenon, Frederic Church, 1871
+afc8e7a,a7184a7|Depiction of the Forum Romanum (1866).jpg|r|The Roman Forum reconstructed by Constant Moyaux, 1866
+afc8e7a|Joseph Mallord William Turner - Ancient Rome; Agrippina Landing with the Ashes of Germanicus - Google Art Project.jpg|p|Ancient Rome, J. M. W. Turner, 1839
+afc8e7a|Giovanni Paolo Panini – Ancient Rome.jpg|p|Rome’s monuments in an imagined gallery, Giovanni Panini, 1757
+a5feb15|Ephesus Temple of Artemis IV reconstruction front.jpg|r|The temple of Artemis, one of the Seven Wonders, reconstructed
+a5feb15,a197f19|Temple of Artemis.jpg|p|The temple of Artemis as imagined by Philips Galle, 1572
+a75d2c1,a197f19|1882 Akropolis Pergamon anagoria.JPG|r|Pergamum’s hilltop, reconstructed in 1882
+aee7248|PHAROS2013-3000x2250.jpg|r|Alexandria’s lighthouse, a modern reconstruction
+a2e65fb|Max Schmidt - Ansicht von Smyrna, von der Karawanenstraße her gesehen - 11608 - Bavarian State Painting Collections.jpg|p|Smyrna from the caravan road, Max Schmidt, 1800s
+a1e3697|Ahlborn W Syrakus (2).JPG|p|Ancient Syracuse, August Ahlborn, 1800s
+afa9d8e|Vardar Kapu by Cousinéry 1831.jpg|p|Thessalonica’s western gate, drawn in 1831. It has since been torn down
+a49e1d0,a69e1b8|Philippi Daumet Direkler.jpg|p|Philippi’s ruins, drawn by Honoré Daumet in 1861
+ab7bf48|Caesarea philippi 1886.jpg|p|The springs and cliff shrines, drawn in 1886
+ab7bf48|Caesarea Philippi (Banias) MET DT9025.jpg|p|Banias, Harry Fenn, about 1880
+a57835d|James Thornhill (1675-1676-1734) - Shipwreck at Malta - 8208 - St Paul's Cathedral.jpg|p|The shipwreck at Malta, James Thornhill, 1700s
+a81ab85|Sir Edward John Poynter - The visit of the Queen of Sheba to King Solomon - Google Art Project.jpg|p|The Queen of Sheba before Solomon, Edward Poynter, 1890
+a0aa664,aa572e2,aacfcda,a41a054,abfbfb9,a4a5cce|John Martin - Sodom and Gomorrah.jpg|p|Sodom and Gomorrah, John Martin, 1852
+aede336,a1c600b,a2e6de9|John Martin - Joshua Commanding the Sun to Stand Still - Google Art Project.jpg|p|Joshua Commanding the Sun to Stand Still, John Martin, 1816
+a3d18b2,ababfd2|Hans Jordaens III - The Crossing of the Red Sea 2013 AMS 03028 0099 111353.jpg|p|The Crossing of the Red Sea, Hans Jordaens, 1600s
+abed304,a1cb244|William Holman Hunt - The Scapegoat.jpg|p|The Scapegoat, painted beside the Dead Sea by William Holman Hunt, 1854
+a69c1d4,a159fa4|Schmidt-Damascus.jpg|p|Damascus, Max Schmidt, 1844
+a69c1d4,af23dbb|Gustav Bauernfeind - A Street Scene, Damascus (Sotheby's, ShafikGabrCollection) 001l2010.jpg|p|A street in Damascus, Gustav Bauernfeind, 1880s
+a562fcc,af2161c|The lake of Tiberias, looking towards Hermon. David Roberts. 1855.jpg|p|The lake with Mount Hermon beyond, David Roberts
+a91b732,a7de69e|Brooklyn Museum - The Lake of Gennesaret near the Site of Bethsaida - James Tissot.jpg|p|The lakeshore near Bethsaida, James Tissot, 1880s
+ac2c4c5,abff59d|Brooklyn Museum - Jerusalem Seen from the Mount of Olives - James Tissot.jpg|p|Jerusalem from the Mount of Olives, James Tissot, 1880s
+ac2c4c5|Frederic Edwin Church - Jerusalem from the Mount of Olives - Google Art Project.jpg|p|Jerusalem from the Mount of Olives, Frederic Church, 1870
+a553110,a324282,af9cfc9|Brooklyn Museum - Valley of the Kedron - James Tissot.jpg|p|The Kidron Valley, James Tissot, 1880s
+a553110,a37c8e6|Thomas Seddon - Jerusalem and the Valley of Jehoshaphat from the Hill of Evil Counsel - Google Art Project.jpg|p|Jerusalem and the valleys below it, Thomas Seddon, 1854
+a37c8e6,ad81b79,a040ba5|Brooklyn Museum - Olive Trees Valley of Hinnom (Oliviers vallée de Hinon) - James Tissot.jpg|p|Olive trees in the Hinnom Valley, James Tissot, 1880s
+a37c8e6,ad81b79|Foster Bible Pictures 0074-1 Offering to Molech.jpg|p|Offering to Molech, a Bible picture from 1897
+a0aa8cf|Brooklyn Museum - The Piscina Probatica or Pool of Bethesda (La piscine probatique ou de Bethesda) - James Tissot - overall.jpg|p|The Pool of Bethesda, James Tissot, 1880s
+af8ce6a,a6343cc,a2735ff,a0f4ea8|David Roberts - Petra, Eastern End of the Valley - 1927.127 - Cleveland Museum of Art.jpg|p|Petra, David Roberts, 1839
+a2735ff,ae981db|El Khasne, Petra Frederic Edwin Church.jpg|p|The Treasury at Petra, Frederic Church, 1874
+a160272|David Roberts - Sur or Tsor, Ancient Tyre from the Isthmus - 1927.135 - Cleveland Museum of Art.jpg|p|Tyre from Alexander’s causeway, David Roberts, 1839
+a98e4d7|Sidon April 28th 1839 - David Roberts, R.A. LCCN2002717519.jpg|p|Sidon, David Roberts, 1839
+a85151a,ae00861,a375f5a|David Roberts - Hebron - 1927.140 - Cleveland Museum of Art.jpg|p|Hebron, David Roberts, 1839
+a85151a,aeb9e97|Edward lear a view of the city of hebron with camels and figures in th112451).jpg|p|Hebron, Edward Lear, 1800s
+aa8edd2|David Roberts - Gaza - 1927.138 - Cleveland Museum of Art.jpg|p|Gaza, David Roberts, 1839
+a112427|Bethlehem April 6th 1839 LCCN2002717531.jpg|p|Bethlehem, David Roberts, 1839
+a112427|David Roberts - Shrine of the Nativity, Bethlehem - 1927.108 - Cleveland Museum of Art.jpg|p|The grotto of the Nativity, David Roberts, 1839
+af5884f|David Roberts - Convent of the Terra-Santa, Nazareth - 1927.94 - Cleveland Museum of Art.jpg|p|Nazareth, David Roberts, 1839
+adf74d4,a30e967,aa5cc66|David Roberts - Entrance to Nablus - 1927.133 - Cleveland Museum of Art.jpg|p|Nablus, beside ancient Shechem, David Roberts, 1839
+a27b472,a282dce|Jacobs Well at Shechem April 17th 1839 LCCN2002717488.jpg|p|Jacob’s Well, David Roberts, 1839
+a231f80,ac9a77c,aaf03fa|David Roberts - Jericho - 1927.106 - Cleveland Museum of Art.jpg|p|Jericho, David Roberts, 1839
+aaf03fa,aca767b|David Roberts - Encampment of Pilgrims, Jericho - 1927.74 - Cleveland Museum of Art.jpg|p|Pilgrims camped at Jericho, David Roberts, 1839
+abfba2a,a9bb03e,ae50cf1|David Roberts - Convent of St. Catherine with Mount Horeb - 1927.90 - Cleveland Museum of Art.jpg|p|St Catherine’s beneath Mount Sinai, David Roberts, 1839
+ae50cf1,a05ebb7|Edward Lear - Wady Feiran, Peninsula of Mt. Sinai - Google Art Project.jpg|p|Wadi Feiran in Sinai, Edward Lear
+a031bda|David Roberts - Fountain at Cana - 1927.121 - Cleveland Museum of Art.jpg|p|The fountain at Cana, David Roberts, 1839
+a294859|David Roberts - Lower Pool of Siloam, Valley of Jehoshaphat - 1927.100 - Cleveland Museum of Art.jpg|p|The Pool of Siloam, David Roberts, 1839
+ad8027f|David Roberts - Tomb of Aaron, Summit of Mount Horeb - 1927.93 - Cleveland Museum of Art.jpg|p|The traditional tomb of Aaron, David Roberts, 1839
+a041bb3|David roberts ra distant view of sebaste ancient samaria112734).jpg|p|Samaria’s hill, David Roberts
+ae023a9|Market in Jaffa by Gustav Bauernfeind, 1887.jpg|p|Market in Jaffa, Gustav Bauernfeind, 1887
+ae023a9|Jaffa March 26th 1839 - David Roberts, R.A. LCCN2002717507.jpg|p|Joppa, David Roberts, 1839
+a4f35bc|Bethany April 1st 1839 - David Roberts, R.A. LCCN2002717532.jpg|p|Bethany, David Roberts, 1839
+ae686c9,a6e060d,aa54aa4|David Roberts - Banks of the Jordan - 1927.78 - Cleveland Museum of Art.jpg|p|Pilgrims bathing in the Jordan, David Roberts, 1839
+acd63ee,aa516c2|Mount Tabor from the Plain of Esdraelon April 19th 1839 LCCN2002717475.jpg|p|Mount Tabor from the plain, David Roberts, 1839
+a0c71dc,ac2192b|David Roberts - Circular Temple at Baalbec - 1927.130 - Cleveland Museum of Art.jpg|p|The temples at Baalbek, David Roberts, 1839
+af0ac29|Fortress of Akabah Arabia Petra Feb. 28th 1839 - David Roberts, R.A. LCCN2002717552.jpg|p|Aqaba, David Roberts, 1839
+a8e53d5|Isle of Graia3.jpg|p|The island fort near Elath, David Roberts, 1839
+a9674fc|David Roberts - The Great Temple of Amon Karnak, The Hypostyle Hall - Google Art Project.jpg|p|The great hall at Karnak, David Roberts, 1838
+a8a6a5b,aab30ec|David Roberts Temple Island Philae.jpg|p|The island temple of Philae above Aswan, David Roberts, 1838
+ac5a1ec,ab45bd3|Nubian pyramids of Meroe in 1821.jpg|p|The pyramids of Meroë, drawn by Frédéric Cailliaud in 1821
+a9cf1e8|David Roberts - Town of Tiberias Looking Towards Lebanon - 1927.91 - Cleveland Museum of Art.jpg|p|Galilee and its lake, David Roberts, 1839
+aa0b1d6,a0d784a|P1120870 Louvre stèle de Mésha AO5066 rwk.JPG|o|King Mesha’s stone, about 840 BC, with Moab’s side of 2 Kings 3
+a6046fa,ae067b5|Statue of an Ammonite deified King on display at the Jordan Museum.jpg|o|Statue from Amman, about 800–700 BC
+ac71e65,a18873f|Ashdoda.jpg|o|A seated goddess made by the early Philistines, 1100s BC
+a581f0c,a8554e3|El, the Canaanite creator deity, Megiddo, Stratum VII, Late Bronze II, 1400-1200 BC, bronze with gold leaf - Oriental Institute Museum, University of Chicago - DSC07734.JPG|o|A Canaanite god in bronze and gold leaf, from Megiddo
+aa28709,a2410c1|OhelMoedTimna.JPG|m|A full-size model of the tabernacle at Timna
+aa4680a,a9acaaf,ab60a74|Stiftshuette Modell Timnapark.jpg|m|A full-size model of the tabernacle at Timna
+a8ec269|Memphis, Pharaoh Rameses II, Ancient Egypt.jpg|o|Colossal statue of Ramesses II at Memphis, 1200s BC
+a513646,a64f355|Tel-dan-kultplatz-d-altar.JPG|o|The high place at Dan. A metal frame shows the size of its altar
+a30c937|Ashdod ancient.jpg|p|Ashdod, David Roberts, 1839
+ac9adc9|The lake of Tiberias, looking towards Hermon. David Roberts. 1855.jpg|p|Tiberias and its lake, David Roberts
+a730058|David Roberts - Circular Temple at Baalbec - 1927.130 - Cleveland Museum of Art.jpg|p|The temples at Baalbek below the Lebanon range, David Roberts, 1839

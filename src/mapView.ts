@@ -6,6 +6,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import "./map.css";
 import { loadPlaces, placeById, ERA_IDS, eraForVerse, type Place, type EraId, type MapOpen } from "./places";
 import { h } from "./ui";
+import { placeInfoView, lightboxOpen, type InfoView } from "./placeInfo";
 import { BOOK_NAMES, splitId } from "./books";
 import { getVerses, loadPlan, type Plan } from "./store";
 
@@ -503,6 +504,7 @@ export async function createMap(host: HTMLElement, opts: MapOpen & { mode: "page
     try { localStorage.setItem(ERA_KEY, id); } catch {}
     activeRoutes.clear();
     renderEraCard();
+    if (selected) { info?.setEra(id); for (const c of eraChips) c.classList.toggle("on", c.dataset.era === id); }
     if (measuring) renderMeasure();
     buildCandidates();
     for (const el of labelEls.values()) if (el.classList.contains("lt") || el.classList.contains("lr")) el.classList.remove("on");
@@ -576,6 +578,8 @@ export async function createMap(host: HTMLElement, opts: MapOpen & { mode: "page
     if (far) map.flyTo(opts2); else map.easeTo(opts2);
   }
 
+  let info: InfoView | null = null;
+  let eraChips: HTMLElement[] = [];
   function renderCard(p: Place) {
     const bit = (id: EraId) => 1 << ERA_IDS.indexOf(id);
     const inEras = eras.filter((e) => p.e & bit(e.id));
@@ -585,9 +589,9 @@ export async function createMap(host: HTMLElement, opts: MapOpen & { mode: "page
     for (const v of p.v) { const b = Math.floor(v / 1_000_000); (byBook.get(b) ?? byBook.set(b, []).get(b)!).push(v); }
     const verseBox = h("div", { class: "bmap-verse", hidden: true });
     let openRef: HTMLElement | null = null;
-    const refBtn = (v: number) => {
-      const { c, v: vv } = splitId(v);
-      const b = h("button", { class: "ref" }, `${c}:${vv}`);
+    const refBtn = (v: number, long = false) => {
+      const { b: bk0, c, v: vv } = splitId(v);
+      const b = h("button", { class: "ref" }, long ? `${BOOK_NAMES[bk0 - 1]} ${c}:${vv}` : `${c}:${vv}`);
       b.addEventListener("click", async () => {
         if (openRef === b) { b.classList.remove("on"); verseBox.hidden = true; openRef = null; return; }
         openRef?.classList.remove("on"); openRef = b; b.classList.add("on");
@@ -609,7 +613,7 @@ export async function createMap(host: HTMLElement, opts: MapOpen & { mode: "page
     const MAX_BOOKS = 8;
     const books = [...byBook.entries()];
     const bookRows = (list: typeof books) => list.map(([b, vs]) =>
-      h("div", { class: "book" }, h("span", { class: "bk" }, BOOK_NAMES[b - 1]), h("span", { class: "refs" }, ...vs.slice(0, 40).map(refBtn),
+      h("div", { class: "book" }, h("span", { class: "bk" }, BOOK_NAMES[b - 1]), h("span", { class: "refs" }, ...vs.slice(0, 40).map((v) => refBtn(v)),
         vs.length > 40 ? h("span", { class: "muted small" }, ` +${vs.length - 40}`) : null)));
     const refsWrap = h("div", { class: "bmap-refs" }, ...bookRows(books.slice(0, MAX_BOOKS)));
     if (books.length > MAX_BOOKS) {
@@ -618,13 +622,18 @@ export async function createMap(host: HTMLElement, opts: MapOpen & { mode: "page
       refsWrap.append(more);
     }
     const typeLine = [TYPE_LABEL[p.t] ?? "Place", p.ty && !["settlement", "region"].includes(p.ty) ? p.ty : ""].filter(Boolean).join(" · ");
+    const eraName = (id: EraId) => eraById.get(id)!.name.replace(/^The /, "");
+    info = placeInfoView(p.id, eraId, eraName, refBtn);
+    eraChips = inEras.map((e) => h("button", { class: `chip${e.id === eraId ? " on" : ""}`, "data-era": e.id, onclick: () => setEra(e.id) }, eraName(e.id)));
     card.replaceChildren(...([
+      info.hero,
       h("button", { class: "card-x ghost", "aria-label": "Close place", onclick: () => select(null) }, "×"),
       h("p", { class: "eyebrow" }, typeLine),
       h("h2", {}, p.n),
       h("p", { class: "meta" }, confDots, CONF[p.c], p.m ? ` · today ${p.m}` : "", p.a ? ` · ${p.a} other proposed site${p.a > 1 ? "s" : ""}` : ""),
       p.f.length ? h("p", { class: "aka" }, "Also ", p.f.slice(0, 4).join(", ")) : null,
-      h("div", { class: "eras" }, ...inEras.map((e) => h("button", { class: `chip${e.id === eraId ? " on" : ""}`, onclick: () => setEra(e.id) }, e.name.replace(/^The /, "")))),
+      info.story,
+      h("div", { class: "eras" }, ...eraChips),
       h("button", { class: "ghost small bmap-from", type: "button", onclick: () => { const pl = p; setMeasure(true); addPoint({ lon: pl.x, lat: pl.y, name: pl.n }); } },
         h("span", { html: RULER }), "Measure a journey from here"),
       h("p", { class: "count" }, `Mentioned in ${p.v.length} verse${p.v.length === 1 ? "" : "s"}`),
@@ -930,6 +939,7 @@ export async function createMap(host: HTMLElement, opts: MapOpen & { mode: "page
   }
 
   const onKey = (e: KeyboardEvent) => {
+    if (lightboxOpen()) return;
     // Docked beside the writing column, the map only listens while it has focus.
     if (opts.mode === "docked" && !shell.contains(document.activeElement)) return;
     const typing = (e.target as HTMLElement)?.matches?.("input, textarea, [contenteditable]");

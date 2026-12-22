@@ -1,0 +1,65 @@
+# place ids | Commons file | size | license | photographer | caption. Shown before the OpenBible.info photos.
+a15257a,af20c46,aac1fcf,abd9596|Jerusalem-2013(2)-Aerial-Temple Mount-(south exposure).jpg|7500x5632|CC BY-SA 4.0|Godot13|The Temple Mount from the south
+a15257a|Western wall and its square, jerusalem.jpg|2816x2112|CC BY-SA 3.0|Someone35|The Western Wall
+a112427|Church of the Nativity, 2019 (01).jpg|5517x3075|CC BY-SA 4.0|Bahnfrend|The Church of the Nativity
+a85151a,ae00861|Hebron Cave of the Patriarchs.jpg|3264x2448|CC BY-SA 4.0|Djampa|Herod’s enclosure over the Cave of the Patriarchs
+a231f80|Tell es-Sultan, Jericho, Palestine2.jpg|3810x2592|CC BY-SA 3.0|Diego Delso|Excavations at the mound of ancient Jericho
+af5884f|View of Nazareth from El Kishleh neighborhood.jpg|3881x1714|CC BY-SA 3.0|Tiamat|Nazareth today
+af2161c|Kafarnaum BW 20.jpg|3845x2561|Public domain|Berthold Werner|The white synagogue at Capernaum
+a562fcc|View of the Sea of Galilee from the Mount of the Beatitudes.jpg|1920x1440|CC0|Obendorf|The Sea of Galilee from the Mount of Beatitudes
+ac2c4c5|2013-Aerial-Mount of Olives.jpg|5000x2767|CC BY-SA 4.0|Godot13|The Mount of Olives from the air
+a631d35|Jerusalem Holy Sepulchre BW 19.JPG|4730x3990|CC BY-SA 3.0|Berthold Werner|The Church of the Holy Sepulchre
+a42418f|Holy Land 2018 (1) P025 Gethsemane olive trees.jpg|3024x4032|CC BY-SA 4.0|Fallaner|Old olive trees at Gethsemane
+acc1702|Qumran Caves 04.jpg|2816x2120|CC BY-SA 3.0|SuperJew|The caves of the Dead Sea Scrolls at Qumran
+abed304|Dead Sea, Jordan 02.jpg|3456x2592|CC BY-SA 3.0|Bernard Gagnon|Salt on the shore of the Dead Sea
+a8554e3|AERIAL VIEW OF TEL MEGIDDO (7723470910).jpg|3508x2338|CC BY-SA 2.0|israeltourism|The mound of Megiddo from the air
+a513646|Tel-dan-kanaanite-gate-a.JPG|3200x2133|CC BY-SA 4.0|Mboesch|The Canaanite gate at Dan, from about Abraham’s time
+a58735e|Caesarea maritima BW 4.JPG|3872x2592|Public domain|Berthold Werner|Caesarea
+af8ce6a,a6343cc|The Treasury, Petra, Jordan5.jpg|2256x3726|CC BY-SA 3.0|Diego Delso|The Treasury at Petra
+a2735ff,ae981db|Al-Khazneh (The Treasury), Petra, Jordan.jpg|2048x3072|CC BY 4.0|Vyacheslav Argenberg|Petra, carved later from Edom’s red cliffs
+a9674fc|Karnak temple complex 12.jpg|5861x3913|CC BY-SA 4.0|Hamerani|The temple of Karnak
+af301ca|All pyramids of Giza panorama 2.jpg|8000x2720|CC BY-SA 3.0|kallerna|The pyramids of Giza
+a012705|Nile Luxor R19.jpg|3884x2452|CC BY 3.0|Marc Ryckaert|The Nile at Luxor
+a217d18,ab8fdbc,a8394b8|Ruins of the ancient city of Babylon, Iraq, 6th century BC.jpg|2048x1362|CC BY-SA 4.0|Osama Shukir Muhammed Amin|The ruins of Babylon
+a6cf75c|Ziggurat of Ur Site in Nasiriyah 19.jpg|7728x5152|CC BY-SA 4.0|Alli Khalil|The ziggurat of Ur
+a6cf75c|Ancient ziggurat at Ali Air Base Iraq 2005.jpg|2576x1932|CC BY 3.0|Hardnfast|The ziggurat’s great staircase
+ab9696f|Persépolis, Irán, 2016-09-24, DD 53.jpg|6961x5231|CC BY-SA 4.0|Diego Delso|Persepolis, the ceremonial capital
+a033b84|Shush Castle (French Castle).jpg|1707x1280|CC0|Saeedhamedian|The archaeologists’ castle at Susa
+a69c1d4|Umayyad Mosque, Damascus.jpg|3056x2054|CC BY-SA 3.0|Bernard Gagnon|The Umayyad Mosque, on the site of Hadad’s temple
+ad797fe|Palmyra Ruins - Flickr - edbrambley.jpg|3800x2137|CC BY-SA 2.0|Ed Brambley|Palmyra before the war
+a0c71dc,ac2192b|Lebanon, Baalbek, Temple of Bacchus 2.jpg|4000x3000|CC BY 4.0|Vyacheslav Argenberg|The temple of Bacchus at Baalbek
+a160272|Tyre hippodrome 02.jpg|4928x3264|CC BY-SA 2.0|Carole Raddato|The Roman racetrack at Tyre
+a98e4d7|Sidon Sea Castle, Sidon, Lebanon.jpg|4000x3000|CC BY 4.0|Vyacheslav Argenberg|Sidon’s Crusader sea castle
+a9a2541|Byblos ancient ruins, Byblos, Lebanon.jpg|4000x3000|CC BY 4.0|Vyacheslav Argenberg|The ruins of Byblos
+a730058|Cedars of God (Lebanon cedar forest), Lebanon.jpg|4000x3000|CC BY 4.0|Vyacheslav Argenberg|The Cedars of God, a surviving grove
+a1fe6e7,a4492a0|Attica 06-13 Athens 50 View from Philopappos - Acropolis Hill.jpg|5000x3125|CC BY-SA 3.0|A.Savin|The Acropolis
+a815d89|View of the Areopagus from the Acropolis in Athens, 20240531 1329 9684.jpg|4540x3031|CC BY 4.0|Jakub Hałun|The Areopagus from the Acropolis
+a49e1d0|The ruins of palaestra next to the Basilica B, Philippi (7272673030).jpg|4288x3216|CC BY-SA 2.0|Carole Raddato|The ruins of Philippi
+a8f60f3|Patmos, Monastery of Saint John 2.JPG|2592x1944|CC BY-SA 3.0|Odysses|The Monastery of St John on Patmos
+afc8e7a|Colosseum in Rome, Italy - April 2007.jpg|4827x2833|CC BY-SA 2.5|Diliff|The Colosseum, begun a few years after Paul’s death
+a75d2c1|Theatre of Pergamon.jpg|4529x3047|CC BY-SA 3.0|Bernard Gagnon|Pergamum’s steep theater
+a2e65fb|TR Izmir asv2020-02 img62 Smyrna Agora.jpg|7762x4366|Free Art License|A.Savin|The marketplace of Smyrna
+a666ea0|Tarsus Cleopatra gate in 2013 9781.jpg|4928x3280|CC BY-SA 4.0|Dosseman|Tarsus’s ancient city gate
+ab89be9|Khor Virap Monastery and Mount Ararat, Armenia.jpg|3504x2334|CC BY-SA 3.0|Andrew Behesnilian|The peak now called Ararat, from Armenia
+ab55371,a1a57d0|Kerak BW 1.JPG|3872x2592|CC BY 3.0|Berthold Werner|Kerak and its Crusader castle
+ae067b5|Temple of Hercules, Amman Citadel 06.jpg|14432x10824|CC BY-SA 4.0|Mohammad hajeer|Amman’s citadel hill
+ada6b64|Oval Forum, Jerash, Jordan4.jpg|3888x2592|CC BY-SA 3.0|Diego Delso|The oval forum at Jerash
+af4f21c|Madaba Map (Church).jpg|2500x1667|CC BY-SA 4.0|Bashar Tabbah|The mosaic map in Madaba, made in the 500s
+a51df0e|Waterfall at Ein Gedi.jpg|3648x2736|CC BY-SA 3.0|The Turtle Ninja|A waterfall at En Gedi
+ac87d4c|140968 ashkelon - canaanite gate PikiWiki Israel.jpg|4032x3024|CC BY 2.5|שלמה רודד|Ashkelon’s arched Canaanite gate
+a3cc590|LachishFrontGate.jpg|3750x2742|CC BY-SA 3.0|Wilson44691|The gate of Lachish
+aed6538|Standing Stones at Gezer B (5759253530).jpg|4000x3000|CC BY-SA 2.0|Ian Scott|Gezer’s Canaanite standing stones
+ae023a9|ISR-2013-Aerial-Jaffa-Port of Jaffa.jpg|7850x4415|CC BY-SA 4.0|Godot13|Old Jaffa and its port
+a2a8df0|Tel Bet She'an Scythopolis ruins 1255 (514209874).jpg|3264x2448|CC BY 2.0|James Emery|Roman Beth Shan below the ancient mound
+ab183f8|The Elah valley.jpg|3648x2432|CC0|Davidbena|The Valley of Elah
+aa516c2|Jezreel Valley 0674 (520285868).jpg|3264x2448|CC BY 2.0|James Emery|The Jezreel Valley
+abfba2a,a9bb03e|Katharinenkloster Sinai BW 2.jpg|3872x2592|CC BY-SA 3.0|Berthold Werner|St Catherine’s Monastery at the foot of Jebel Musa
+abfba2a|Sunrise from the summit of Mount Sinai or Gabal Musa.jpg|3743x2807|CC BY-SA 4.0|Sara Nabih|Sunrise from the summit of Jebel Musa
+aee7248|Pompey's Pillar (Archaeological site in Alexandria in 2017) , photo by Hatem Moushir 37.jpg|4928x3264|CC BY-SA 4.0|Hatem Moushir|The pillar where Serapis’s temple stood
+a81ab85|Bar'an temple 1986-1.jpg|3162x1935|CC BY-SA 3.0|Bernard Gagnon|Pillars of the Bar’an temple at Marib
+a5feb15,a197f19|Ephesus Celsus Library Façade.jpg|9163x7100|CC BY-SA 3.0|Benh Lieu Song|The library at Ephesus, built about 50 years after Paul
+a83fb1e|TR Pamukkale Laodicea asv2020-02 img11.jpg|7185x4491|Free Art License|A.Savin|The ruins of Laodicea
+a11bbbe|TR Pamukkale White Terraces asv2020-02 img16.jpg|7952x5304|Free Art License|A.Savin|The white terraces below Hierapolis
+a6f437a|Korinth BW 2017-10-10 10-55-28.jpg|8179x6032|CC BY-SA 3.0|Berthold Werner|The temple of Apollo at Corinth
+aab4a5f|Temple of Artemis Sardis Turkey.jpg|3872x2592|CC BY-SA 2.0|simonjenkins’ photos|The temple of Artemis at Sardis
+ac5a1ec|Sudan Meroe Pyramids 30sep2005 2.jpg|1161x679|CC BY-SA 2.0|Fabrizio Demartis|The pyramids of Meroë
