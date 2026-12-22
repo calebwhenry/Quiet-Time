@@ -13,7 +13,7 @@ permissions:
   contents: write
 jobs:
   mac:
-    runs-on: macos-15
+    runs-on: macos-15-intel   # the Apple-silicon pool kept running out; the app built is universal either way
     env:
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
