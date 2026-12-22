@@ -9,7 +9,9 @@ import { sb, configured } from "./supabase";
 import { initStore, loadPlan, pullDocs, type Plan } from "./store";
 import { renderWorkspace } from "./workspace";
 import { studyPage } from "./study";
-import { notesPage, sermonsPage, planPage, settingsPage } from "./pages";
+import { notesPage, planPage, settingsPage } from "./pages";
+import { moveSermonsToNotebook } from "./lessons";
+import "./layout.css";
 import { dashboard, loginPage, topbar } from "./home";
 import { mountAssistant, setAssistantContext } from "./assistant";
 import { mountRecordingIndicator } from "./recordingUi";
@@ -43,7 +45,7 @@ async function route() {
     if (parts[0] === "day" && plan) await renderWorkspace(root, plan, Number(parts[1]), params.get("v") ? Number(params.get("v")) : undefined);
     else if (parts[0] === "notes") await notesPage(root, params);
     else if (parts[0] === "study") await studyPage(root, params, plan);
-    else if (parts[0] === "sermons") await sermonsPage(root);
+    else if (parts[0] === "sermons") { location.replace("#/study?p=notebook"); return; }
     else if (parts[0] === "plan") planPage(root, plan);
     else if (parts[0] === "settings") settingsPage(root);
     else if (parts[0] === "people") {
@@ -68,8 +70,8 @@ async function start() {
   initRecordings();
   plan = await loadPlan();
   pullDocs("notes").catch(() => {});
-  pullDocs("sermons").catch(() => {});
-  pullDocs("notebook").catch(() => {});
+  // Drafts from the old Sermons section become "My lesson" pages in the notebook.
+  Promise.all([pullDocs("sermons"), pullDocs("notebook")]).then(moveSermonsToNotebook).catch(() => {});
   window.addEventListener("hashchange", route);
   route();
 }

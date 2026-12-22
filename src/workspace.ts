@@ -6,6 +6,7 @@ import { notesPanel } from "./notes";
 import { wordmark } from "./hero";
 import { ping } from "./activity";
 import { loadNames } from "./people";
+import { loadLayout as loadParagraphs, beforeVerse, breakVerse, titlesBefore, startsParagraph, isPoetry } from "./layout";
 import { loadPlaces, linkedText, openMapOverlay, openMapDocked, eraForVerse } from "./places";
 import { setAssistantContext } from "./assistant";
 import { loadChapter, tokenize, linksFor, diffMarks, wordNodes, layoutInterlinear, openWordCard, showDiffTip, hideDiffTip, loadFonts, type ILChapter } from "./interlinear";
@@ -223,6 +224,21 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
   // Place names in the Scripture panel become quiet links to the map (no colour, no underline).
   loadPlaces().then(() => { for (const c of ctls) renderRef(c); }).catch(() => {});
   loadNames().then(() => { for (const c of ctls) renderRef(c); }).catch(() => {});
+  // The NIV's paragraphs and section titles: shown in both columns, never typed or checked.
+  loadParagraphs().then((on) => {
+    if (!on || !root.contains(grid)) return;
+    let prev: VerseCtl | null = null;
+    for (const c of ctls) {
+      const first = !prev || Math.floor(prev.id / 1000) !== Math.floor(c.id / 1000);
+      if (first && isPoetry(c.id)) c.refEl?.parentElement?.classList.add("poetry");
+      c.refEl?.before(...beforeVerse(c.id, first));
+      for (const m of titlesBefore(c.id)) c.row.before(h("p", { class: `tx-title ${m[2]}` }, String(m[3])));
+      if (!first && startsParagraph(c.id)) c.row.classList.add("para-start");
+      renderRef(c);
+      prev = c;
+    }
+    if (active) scrollRefToActive(true);
+  });
 
   function renderRef(c: VerseCtl) {
     const t = c.refEl?.querySelector<HTMLElement>(".vt");
@@ -232,12 +248,12 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
     c.refEl.classList.toggle("il-active", isIl);
     const { b, c: ch, v } = splitId(c.id);
     const data = ilData.get(`${b}/${ch}`) ?? null;
-    if (!ilOn && !data?.d.length) { t.replaceChildren(...linkedText(text, c.id)); return; }
+    if (!ilOn && !data?.d.length) { t.replaceChildren(...linkedText(text, c.id)); breakVerse(t, c.id); return; }
     const iv = data?.v[String(c.id)];
     const toks = tokenize(text);
     const links = linksFor(iv, toks.length);
     const marks = links ? diffMarks(data, c.id) : new Map();
-    if (!isIl) { t.replaceChildren(...wordNodes(text, c.id, toks, marks, false)); return; }
+    if (!isIl) { t.replaceChildren(...wordNodes(text, c.id, toks, marks, false)); breakVerse(t, c.id); return; }
     t.replaceChildren(h("span", { class: "il-num" }, String(v)), ...wordNodes(text, c.id, toks, marks, true, links));
     layoutInterlinear(t, iv, data?.lang ?? (b <= 39 ? "he" : "el"), links, c.id, {
       onWord: (verseId, mi) => {

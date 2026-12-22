@@ -5,6 +5,7 @@ import { topbar } from "./home";
 import { BOOK_NAMES, CHAPTERS, vid, splitId, lastVerse, verseIdsInRange, parseRefs, findRefs, type Ref } from "./books";
 import { getVerses, allDocs, saveDoc, newDoc, type DocRec, type Plan } from "./store";
 import { loadNames } from "./people";
+import { loadLayout, beforeVerse, breakVerse, isPoetry } from "./layout";
 import { loadPlaces, linkedText, openMapOverlay, openMapDocked, eraForVerse } from "./places";
 import { loadChapter, tokenize, linksFor, diffMarks, wordNodes, layoutInterlinear, openWordCard, showDiffTip, hideDiffTip, loadFonts, type ILChapter } from "./interlinear";
 import { refsText } from "./notes";
@@ -206,7 +207,7 @@ async function biblePane(plan: Plan | null, onClose: (() => void) | null, onPlac
     const toks = tokenize(raw);
     const links = linksFor(iv, toks.length);
     const marks = links ? diffMarks(ilData, id) : new Map();
-    if (!isIl) { vt.replaceChildren(...(marks.size ? wordNodes(raw, id, toks, marks, false) : linkedText(raw, id))); return; }
+    if (!isIl) { vt.replaceChildren(...(marks.size ? wordNodes(raw, id, toks, marks, false) : linkedText(raw, id))); breakVerse(vt, id); return; }
     vt.replaceChildren(h("span", { class: "il-num" }, String(id % 1000)), ...wordNodes(raw, id, toks, marks, true, links));
     layoutInterlinear(vt, iv, ilData?.lang ?? (splitId(id).b <= 39 ? "he" : "el"), links, id, {
       onWord: (verseId, mi) => {
@@ -267,8 +268,8 @@ async function biblePane(plan: Plan | null, onClose: (() => void) | null, onPlac
     verseText.clear();
     for (const id of ids) { const v = verses.get(id); if (v) verseText.set(id, v.text.replace(/--/g, "\u2014")); }
     if (ilOn) ilVerse = hl && splitId(hl.s).b === p.b && splitId(hl.s).c === p.c ? hl.s : vid(p.b, p.c, 1);
-    text.replaceChildren(h("p", {}, ...[...verseText.keys()].flatMap((id) =>
-      [h("span", { class: "bb-v", "data-id": String(id) }, h("sup", {}, String(id % 1000)), h("span", { class: "vt" })), " "])));
+    text.replaceChildren(h("div", { class: `bb-flow${isPoetry(s) ? " poetry" : ""}` }, ...[...verseText.keys()].flatMap((id, i) =>
+      [...beforeVerse(id, i === 0), h("span", { class: "bb-v", "data-id": String(id) }, h("sup", {}, String(id % 1000)), h("span", { class: "vt" })), " "])));
     for (const id of verseText.keys()) renderVerse(id);
     scroller.scrollTop = 0;
   };
@@ -292,15 +293,19 @@ async function biblePane(plan: Plan | null, onClose: (() => void) | null, onPlac
   const show0 = show;
   show = async (p) => { await show0(p); if (hl && splitId(hl.s).b === p.b && splitId(hl.s).c === p.c) paintHl(); else hl = null; };
   loadPlaces().then(() => show(pos)).catch(() => {});
+  loadLayout().then((on) => { if (on && !text.querySelector(".sec-title, .para, .line")) show(pos); });
   loadNames().then(() => { for (const id of verseText.keys()) renderVerse(id); }).catch(() => {});
   await show(pos);
   return { el: pane, goto };
 }
 
 // ---------------------------------------------------------------- Notebook
-const NB_ICON = `<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M5 3.5h9.5a1.5 1.5 0 0 1 1.5 1.5v11a1.5 1.5 0 0 1-1.5 1.5H5zM5 3.5v13M8 7h5M8 10h5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const BACK = `<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M12 4.5 6.5 10l5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const FOLDER_ICON = `<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="M2.8 6.2V15a1.4 1.4 0 0 0 1.4 1.4h11.6a1.4 1.4 0 0 0 1.4-1.4V7.6a1.4 1.4 0 0 0-1.4-1.4H10L8.3 4.3H4.2a1.4 1.4 0 0 0-1.4 1.4z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
+const PLUS = `<svg viewBox="0 0 32 32" width="34" height="34"><path d="M16 5v22M5 16h22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+const MODE_KEY = "qt-nb-mode";
+/** A page is either his own lesson or notes on someone else's (older pages are all notes). */
+const isOwn = (d: DocRec) => d.meta?.mode === "own";
 const isFolder = (d: DocRec) => d.meta?.type === "folder";
 const hashText = (s: string) => { let x = 0; for (let i = 0; i < s.length; i++) x = (x * 31 + s.charCodeAt(i)) | 0; return String(x); };
 // Opening and closing a page: the card grows into the page (and shrinks back) on one ease-in-out curve:
@@ -314,8 +319,14 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
   const search = h("input", { type: "search", class: "nb-search", placeholder: "Search pages…", "aria-label": "Search notebook" }) as HTMLInputElement;
   const backLabel = h("span", {}, "All pages");
   const backBtn = h("button", { class: "ghost small nb-back", type: "button", onclick: () => back() }, h("span", { html: BACK }), backLabel);
-  const newPage = () => newDoc("notebook", { meta: { heard_on: today(), ...(folder ? { folder: folder.id } : {}) } });
-  const newBtn = h("button", { class: "small nb-new", type: "button", onclick: () => openPage(newPage(), newBtn, true) }, "+ New page");
+  // A new page starts in whichever mode was used last.
+  const newPage = () => newDoc("notebook", { meta: { heard_on: today(), mode: localStorage.getItem(MODE_KEY) === "own" ? "own" : "heard", ...(folder ? { folder: folder.id } : {}) } });
+  /** The first card in the grid: the same size and shape as a page, with just a plus. */
+  const plusCard = () => {
+    const card = h("button", { class: "nb-card nb-plus", type: "button", "aria-label": "New page", title: "New page", onclick: () => openPage(newPage(), card, true) },
+      h("span", { class: "nb-plus-ic", "aria-hidden": "true", html: PLUS }));
+    return card;
+  };
   const newFolderBtn = h("button", { class: "ghost small nb-new-folder", type: "button", title: "New folder", onclick: async () => {
     const f = newDoc("notebook", { meta: { type: "folder" } });
     await saveDoc(f);
@@ -343,7 +354,7 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
   R.initRecordings();
   const pane = h("section", { class: "study-pane notebook-pane", "data-pane": "notebook", "aria-label": "Notebook" },
     h("header", { class: "pane-bar" },
-      h("span", { class: "pane-name" }, "Notebook"), backBtn, h("span", { class: "grow" }), audio.control, search, newFolderBtn, newBtn,
+      h("span", { class: "pane-name" }, "Notebook"), backBtn, h("span", { class: "grow" }), audio.control, search, newFolderBtn,
       onClose ? h("button", { class: "ghost small pane-x", type: "button", "aria-label": "Close the notebook", title: "Close", onclick: onClose }, "×") : null),
     audio.bar,
     stage,
@@ -382,7 +393,7 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
   function pageCard(d: DocRec) {
     const card = h("button", { class: `nb-card${R.liveRecording()?.docId === d.id ? " is-recording" : ""}`, type: "button", "data-id": d.id, draggable: "true", onclick: () => openPage(d, card) },
       h("span", { class: "nb-card-t" }, d.title || "Untitled"),
-      h("span", { class: "nb-card-m" }, [d.meta?.speaker, dateOf(d)].filter(Boolean).join(" · ") || " "),
+      h("span", { class: "nb-card-m" }, [isOwn(d) ? "My lesson" : d.meta?.speaker, dateOf(d)].filter(Boolean).join(" · ") || " "),
       h("span", { class: "nb-card-x" }, rt.stripMd(d.body.slice(0, 900)).trim() || "Empty page"),
       d.tags.length ? h("span", { class: "nb-card-tags" }, ...d.tags.slice(0, 3).map((t) => h("span", { class: "nb-tag" }, t))) : null);
     card.addEventListener("dragstart", (e) => { e.dataTransfer?.setData("text/x-qt-page", d.id); e.dataTransfer!.effectAllowed = "move"; card.classList.add("is-dragging"); });
@@ -414,7 +425,7 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
     const live = new Set(folders.map((f) => f.id));
     const pages = all.filter((d) => !isFolder(d));
     const inFolder = (d: DocRec) => (d.meta?.folder && live.has(d.meta.folder) ? d.meta.folder : null);
-    const match = (d: DocRec) => !q || `${d.title} ${rt.stripMd(d.body)} ${d.meta?.speaker ?? ""} ${d.tags.join(" ")}`.toLowerCase().includes(q);
+    const match = (d: DocRec) => !q || `${d.title} ${rt.stripMd(d.body)} ${isOwn(d) ? `my lesson ${d.meta?.passage ?? ""}` : d.meta?.speaker ?? ""} ${d.tags.join(" ")}`.toLowerCase().includes(q);
     paintChrome();
     if (folder) {
       // Inside a folder: its name (editable), then its pages.
@@ -436,24 +447,16 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
           f.deleted = true; await saveDoc(f);
           back();
         } }, "Delete folder"));
-      const grid = h("div", { class: "nb-grid" }, ...mine.map(pageCard));
-      if (!mine.length) grid.append(h("p", { class: "muted nb-none" }, q ? "No pages match." : "No pages here yet. Start one with + New page, or drag pages onto this folder."));
+      const grid = h("div", { class: "nb-grid" }, ...(q ? [] : [plusCard()]), ...mine.map(pageCard));
+      if (q && !mine.length) grid.append(h("p", { class: "muted nb-none" }, "No pages match."));
       return h("div", { class: "nb-grid-wrap nb-folder-view", "data-folder": f.id }, head, grid);
-    }
-    if (!pages.length && !folders.length && !q) {
-      let start: HTMLElement;
-      const empty = h("div", { class: "nb-empty" },
-        h("span", { class: "nb-empty-ic", html: NB_ICON }),
-        h("p", { class: "nb-empty-h" }, "A notebook for the sermons you hear"),
-        h("p", { class: "muted" }, "A page for each message: the speaker, the main points and what you want to carry with you."),
-        start = h("button", { class: "primary", type: "button", onclick: () => openPage(newPage(), start, true) }, "+ Start a page"));
-      return empty;
     }
     // All pages: folders first, then loose pages. A search looks through every page, folders included.
     const shown = q ? pages.filter(match).sort(sortPages) : pages.filter((d) => !inFolder(d)).sort(sortPages);
     const grid = h("div", { class: "nb-grid" },
       ...(q ? [] : folders.map((f) => folderCard(f, pages.filter((d) => inFolder(d) === f.id).sort(sortPages)))),
       ...shown.map(pageCard));
+    if (!q) grid.prepend(plusCard());
     if (q && !shown.length) grid.append(h("p", { class: "muted nb-none" }, "No pages match."));
     return h("div", { class: "nb-grid-wrap" }, grid);
   }
@@ -616,7 +619,7 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
       status.textContent = "Saving…";
       // Scripture mentioned in the page is recorded with it (for search and the assistant).
       const seen = new Set<string>();
-      d.refs = findRefs(d.body).flatMap((x) => x.refs).filter((r) => { const k = `${r.s}-${r.e}`; return !seen.has(k) && !!seen.add(k); }).slice(0, 30);
+      d.refs = findRefs(`${isOwn(d) ? d.meta?.passage ?? "" : ""}\n${d.body}`).flatMap((x) => x.refs).filter((r) => { const k = `${r.s}-${r.e}`; return !seen.has(k) && !!seen.add(k); }).slice(0, 30);
       const run = async () => { await saveDoc(d); status.textContent = "Saved"; };
       if (now) run(); else timer = window.setTimeout(run, 600);
       scheduleTags(d, false, paintTags);
@@ -627,9 +630,14 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
       el.addEventListener("blur", () => { if (timer) save(true); });
       return el;
     };
-    const titleIn = input("nb-title", { placeholder: "Sermon title", "aria-label": "Title" }, () => d.title, (v) => (d.title = v));
+    const titleIn = input("nb-title", { placeholder: "Title", "aria-label": "Title" }, () => d.title, (v) => (d.title = v));
     const speaker = input("nb-meta-in", { placeholder: "Speaker", "aria-label": "Speaker" }, () => d.meta!.speaker ?? "", (v) => (d.meta!.speaker = v));
-    const date = input("nb-meta-in nb-date", { type: "date", "aria-label": "Date heard" }, () => d.meta!.heard_on ?? "", (v) => (d.meta!.heard_on = v));
+    const passage = input("nb-meta-in", { placeholder: "Main passage, e.g. John 15:1-17", "aria-label": "Main passage", autocapitalize: "words" }, () => d.meta!.passage ?? "", (v) => {
+      d.meta!.passage = v;
+      clearTimeout(followT);
+      followT = window.setTimeout(() => follow(findRefs(v)[0]?.refs[0]), 600);
+    });
+    const date = input("nb-meta-in nb-date", { type: "date", "aria-label": "Date" }, () => d.meta!.heard_on ?? "", (v) => (d.meta!.heard_on = v));
     // Follow references: the one just typed or the one the caret is placed in.
     let lastRef = "", followT: number | undefined;
     const follow = (r: Ref | undefined, force = false) => {
@@ -644,7 +652,27 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
     };
     // The page body: a small rich-text editor (bold, italic, underline, headings, bullets).
     const body = h("div", { class: "nb-text", contenteditable: "true", role: "textbox", "aria-multiline": "true", "aria-label": "Notes",
-      spellcheck: "true", "data-ph": "Main points, scriptures, quotes, questions, what to apply…  Type “- ” for a bullet, “# ” for a heading." });
+      spellcheck: "true" });
+    // My lesson / Taking notes: changes which details are asked for, never what has been written.
+    const modeBtns = ([["own", "My lesson"], ["heard", "Taking notes"]] as const).map(([m, label]) =>
+      h("button", { type: "button", role: "radio", "data-m": m, onclick: () => { d.meta!.mode = m; localStorage.setItem(MODE_KEY, m); paintMode(); save(true); } }, label));
+    const modeRow = h("div", { class: "nb-mode", role: "radiogroup", "aria-label": "What this page is for" }, ...modeBtns);
+    modeRow.addEventListener("keydown", (e) => {
+      if (!/^Arrow/.test(e.key)) return;
+      e.preventDefault();
+      const next = modeBtns[isOwn(d) ? 1 : 0];
+      next.click(); next.focus();
+    });
+    const TIP = "  Type “- ” for a bullet, “# ” for a heading.";
+    const paintMode = () => {
+      const own = isOwn(d);
+      for (const b of modeBtns) { const on = (b.dataset.m === "own") === own; b.setAttribute("aria-checked", String(on)); b.tabIndex = on ? 0 : -1; }
+      titleIn.placeholder = own ? "Lesson title" : "Sermon or lesson title";
+      speaker.hidden = own; passage.hidden = !own;
+      date.title = own ? "Date you’ll teach it" : "Date heard"; date.setAttribute("aria-label", date.title);
+      body.dataset.ph = (own ? "The big idea, your outline, scriptures, illustrations, how to apply it…" : "Main points, scriptures, quotes, questions, what to apply…") + TIP;
+      pane.classList.toggle("own-lesson", own);
+    };
     const initial = rt.parseMd(d.body);
     for (const [i, m] of d.meta?.marks ?? []) if (initial[i]) initial[i].m = m;
     rt.render(body, initial);
@@ -816,7 +844,7 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
           return { x: b.left, y: b.top, h: b.height || 24 };
         },
         restore: () => { body.focus({ preventScroll: true }); rt.setSel(body, at); },
-      }, () => ({ title: d.title, speaker: d.meta?.speaker ?? "", refs: refsText(d.refs), before: plain.slice(0, at) }),
+      }, () => ({ title: d.title, speaker: isOwn(d) ? "Caleb himself (a lesson he is writing to teach)" : d.meta?.speaker ?? "", refs: refsText(d.refs), before: plain.slice(0, at) }),
       (text) => {
         const pre = at > 0 && !/\s$/.test(plain.slice(0, at)) ? (text.includes("\n") ? "\n" : " ") : "";
         const post = at < plain.length && !/^\s/.test(plain.slice(at)) ? " " : "";
@@ -918,12 +946,14 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
       save(true);
     });
     const page: HTMLElement = h("article", { class: "nb-page" },
+      modeRow,
       titleIn,
-      h("div", { class: "nb-meta" }, speaker, date),
+      h("div", { class: "nb-meta" }, speaker, passage, date),
       h("div", { class: "nb-rule" }),
       toolbar,
       body,
       h("footer", { class: "nb-foot" }, tagRow, h("span", { class: "grow" }), status, folderSel, del));
+    paintMode();
     if (fresh) save(true);
     return { sheet: h("div", { class: "nb-sheet" }, page), focus: () => (fresh ? titleIn : body).focus({ preventScroll: true }) };
   }

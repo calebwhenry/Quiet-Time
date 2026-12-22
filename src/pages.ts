@@ -6,6 +6,8 @@ import { h, fmtDate, addDays } from "./ui";
 import { isDesktop, saveText } from "./desktop";
 import { shell, securityCard } from "./home";
 import SEGMENTS from "./data/segments.json";
+import { importLayout, loadLayout } from "./layout";
+import { moveSermonsToNotebook } from "./lessons";
 import { docEditor, noteCard, searchNotes, bookOptions, refsText } from "./notes";
 
 
@@ -37,37 +39,6 @@ export async function notesPage(root: HTMLElement, params: URLSearchParams) {
   const id = params.get("id");
   if (id) { const d = all.find((n) => n.id === id); if (d) open(d); }
   run();
-}
-
-export async function sermonsPage(root: HTMLElement) {
-  const list = h("div", { class: "note-list" });
-  const editorSlot = h("div", { class: "editor-slot" });
-  const render = async () => {
-    const s = (await allDocs("sermons")).sort((a, b) => b.updated_at.localeCompare(a.updated_at));
-    list.replaceChildren(...s.map((d) => noteCard(d, open)));
-    if (!s.length) list.append(h("p", { class: "muted" }, "No sermon drafts yet."));
-  };
-  const open = async (d: DocRec) => {
-    const notes = await allDocs("notes");
-    const linked = h("div", { class: "linked" });
-    const renderLinked = () => linked.replaceChildren(h("h4", {}, "Linked notes"),
-      ...d.note_ids.map((id) => notes.find((n) => n.id === id)).filter(Boolean).map((n) =>
-        h("div", { class: "linked-note" }, noteCard(n!, () => (location.hash = `#/notes?id=${n!.id}`)),
-          h("button", { class: "ghost small", onclick: () => { d.note_ids = d.note_ids.filter((x) => x !== n!.id); saveDoc(d); renderLinked(); } }, "Unlink"))));
-    const finder = h("input", { type: "search", placeholder: "Find a note to link…" });
-    const found = h("div", { class: "note-list" });
-    finder.addEventListener("input", () => {
-      const res = finder.value.trim() ? searchNotes(notes, { text: finder.value }).slice(0, 8) : [];
-      found.replaceChildren(...res.map((n) => noteCard(n, () => {
-        if (!d.note_ids.includes(n.id)) d.note_ids.push(n.id);
-        saveDoc(d); finder.value = ""; found.replaceChildren(); renderLinked();
-      })));
-    });
-    renderLinked();
-    editorSlot.replaceChildren(docEditor(d, { onChange: render, onClose: () => { editorSlot.replaceChildren(); render(); } }), linked, finder, found);
-  };
-  shell(root, "Sermons", h("button", { class: "primary", onclick: () => open(newDoc("sermons")) }, "+ New sermon"), h("div", { class: "split" }, list, editorSlot));
-  render();
 }
 
 export function planPage(root: HTMLElement, plan: Plan | null) {
@@ -129,6 +100,8 @@ export function settingsPage(root: HTMLElement) {
     const sermons = await fetchAll("sermons", "id,title,body,refs,note_ids,revision,created_at,updated_at,deleted_at", "created_at");
     const notebook = await fetchAll("notebook", "id,title,body,refs,tags,meta,revision,created_at,updated_at,deleted_at", "created_at").catch(() => []);
     const { data: progress } = await sb.from("user_progress").select("*").maybeSingle();
+    // Section titles belong to the translation, not to what he has written.
+    if ((progress as any)?.prefs) delete (progress as any).prefs.bible_layout;
     return { app: "quiet-time", format: 1, exported_at: new Date().toISOString(),
       transcriptions: [...map.values()].sort((a, b) => a.verse_id - b.verse_id), notes, sermons, notebook, progress };
   }
@@ -137,7 +110,7 @@ export function settingsPage(root: HTMLElement) {
     status.textContent = "Preparing…";
     try { const d = await gather();
       if (!(await download(`quiet-time-backup-${stamp()}.json`, JSON.stringify(d, null, 1), "application/json"))) { status.textContent = ""; return; }
-      status.textContent = `Exported ${d.transcriptions.length} verses, ${d.notes.length} notes, ${d.sermons.length} sermons, ${d.notebook.length} notebook pages.`; }
+      status.textContent = `Exported ${d.transcriptions.length} verses, ${d.notes.length} notes, ${d.notebook.length} notebook pages.`; }
     catch (e: any) { status.textContent = "Export failed: " + e.message; }
   };
   const exportMd = async () => {
@@ -157,13 +130,11 @@ export function settingsPage(root: HTMLElement) {
       for (const n of d.notes.filter((n: any) => !n.deleted_at)) {
         lines.push(`## ${n.title || "Untitled"}`, `*${refsText(n.refs)}${n.tags.length ? " · " + n.tags.map((t: string) => "#" + t).join(" ") : ""} · ${n.updated_at.slice(0, 10)}*`, "", n.body, "");
       }
-      lines.push("# Sermons", "");
-      for (const s of d.sermons.filter((s: any) => !s.deleted_at)) lines.push(`## ${s.title || "Untitled"}`, refsText(s.refs), "", s.body, "");
       lines.push("# Notebook", "");
       const folderName = new Map<string, string>(d.notebook.filter((p: any) => p.meta?.type === "folder" && !p.deleted_at).map((f: any) => [f.id, f.title || "Untitled folder"]));
       for (const p of d.notebook.filter((p: any) => !p.deleted_at && p.meta?.type !== "folder")) {
         const m = p.meta ?? {};
-        lines.push(`## ${p.title || "Untitled"}`, `*${[folderName.get(m.folder), m.speaker, m.source, m.heard_on, refsText(p.refs)].filter(Boolean).join(" · ")}*`, "", p.body, "");
+        lines.push(`## ${p.title || "Untitled"}`, `*${[folderName.get(m.folder), ...(m.mode === "own" ? ["My lesson", m.passage] : [m.speaker]), m.source, m.heard_on, refsText(p.refs)].filter(Boolean).join(" · ")}*`, "", p.body, "");
       }
       if (!(await download(`quiet-time-${stamp()}.md`, lines.join("\n"), "text/markdown"))) { status.textContent = ""; return; }
       status.textContent = "Markdown exported.";
@@ -194,17 +165,38 @@ export function settingsPage(root: HTMLElement) {
             revision: 0, deleted: false, created_at: n.created_at, updated_at: n.updated_at }); docs++;
         }
       }
-      status.textContent = `Restored ${added} verses and ${docs} notes/sermons. Skipped ${skipped} verses that already have text (nothing was overwritten).`;
+      await moveSermonsToNotebook(); // older backups may hold sermon drafts
+      status.textContent = `Restored ${added} verses and ${docs} notes and pages. Skipped ${skipped} verses that already have text (nothing was overwritten).`;
     } catch (e: any) { status.textContent = "Restore failed: " + e.message; }
   };
 
+  // Paragraphs and section titles come from a private file, added once.
+  const layoutMsg = h("p", { class: "small", role: "status" }, "Checking…");
+  const layoutFile = h("input", { type: "file", accept: "application/json,.json", "aria-label": "Paragraphs file" });
+  const layoutRow = h("div", { class: "row", hidden: true }, layoutFile);
+  const layoutCard = h("section", { class: "card" }, h("h3", {}, "Paragraphs and section titles"), layoutMsg, layoutRow);
+  const paintLayout = (on: boolean) => {
+    layoutRow.hidden = on;
+    layoutMsg.textContent = on ? "On. The NIV’s paragraphs, poetry lines and section titles show wherever you read."
+      : "Add the paragraphs file once and the NIV’s paragraphs and section titles appear on all your devices.";
+  };
+  loadLayout().then(paintLayout);
+  layoutFile.addEventListener("change", async () => {
+    const f = layoutFile.files?.[0];
+    if (!f) return;
+    layoutMsg.textContent = "Adding…";
+    try { await importLayout(await f.text()); paintLayout(true); }
+    catch (e: any) { layoutMsg.textContent = e?.message ?? "That file couldn’t be added."; layoutFile.value = ""; }
+  });
+
   shell(root, "Settings",
     h("section", { class: "card" }, h("h3", {}, "Export"),
-      h("p", { class: "small" }, "Download everything you have written: your transcription in canonical order, sticky notes, sermons and notebook pages. Keep a copy somewhere other than this app."),
+      h("p", { class: "small" }, "Download everything you have written: your transcription in canonical order, sticky notes and notebook pages. Keep a copy somewhere other than this app."),
       h("div", { class: "row" }, h("button", { class: "primary", onclick: exportJson }, "Full backup (JSON)"), h("button", { onclick: exportMd }, "Readable copy (Markdown)"))),
     h("section", { class: "card" }, h("h3", {}, "Restore"),
-      h("p", { class: "small" }, "Adds verses, notes and sermons from a backup that are missing here. It never overwrites existing text."),
+      h("p", { class: "small" }, "Adds verses, notes and notebook pages from a backup that are missing here. It never overwrites existing text."),
       h("div", { class: "row" }, file, h("button", { onclick: restore }, "Restore"))),
+    layoutCard,
     status,
     h("section", { class: "card desktop-only" }, h("h3", {}, "Keyboard"),
       h("ul", { class: "small" },

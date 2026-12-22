@@ -25,8 +25,8 @@ export interface DocRec {
   refs: { s: number; e: number }[];
   tags: string[];
   note_ids: string[];
-  /** Notebook pages: { speaker, heard_on (YYYY-MM-DD), source } */
-  meta?: { speaker?: string; heard_on?: string; source?: string; tag_hash?: string; marks?: [number, string][]; type?: "folder"; folder?: string; rec_notes?: string; rec_notes_parts?: number };
+  /** Notebook pages: mode "own" = a lesson he is writing (passage), "heard" = notes on someone else's (speaker) */
+  meta?: { mode?: "own" | "heard"; passage?: string; speaker?: string; heard_on?: string; source?: string; tag_hash?: string; marks?: [number, string][]; type?: "folder"; folder?: string; rec_notes?: string; rec_notes_parts?: number };
   revision: number;
   deleted: boolean;
   created_at: string;
@@ -192,6 +192,8 @@ export async function pullDocs(kind: DocKind) {
     if ((data as any[]).length < 1000) break;
   }
   await idb.put("kv", maxTs, sinceKey);
+  // Something arrived from another device: whatever is on screen should show it.
+  if (maxTs !== since) window.dispatchEvent(new CustomEvent("qt-docs-changed"));
 }
 
 async function keepConflictCopy(local: DocRec) {
@@ -355,12 +357,12 @@ export function todayDay(plan: Plan): number {
 }
 
 // ---------- Progress ----------
-export interface Progress { plan_id?: string; current_day?: number; verse_id?: number; caret?: number; prefs?: any }
+export interface Progress { plan_id?: string; current_day?: number; verse_id?: number; caret?: number }
 let progTimer: number | undefined;
 export async function getProgress(): Promise<Progress> {
   const local = (await idb.get<Progress & { t?: number }>("kv", "progress")) ?? {};
   try {
-    const { data } = await sb.from("user_progress").select("*").maybeSingle();
+    const { data } = await sb.from("user_progress").select("plan_id,current_day,verse_id,caret,updated_at").maybeSingle();
     if (data && (!local.t || new Date(data.updated_at).getTime() > local.t)) return data;
   } catch { /* offline */ }
   return local;
@@ -373,7 +375,7 @@ export async function setProgress(p: Progress) {
     const { data: u } = await sb.auth.getUser();
     if (!u.user) return;
     await sb.from("user_progress").upsert({ owner_id: u.user.id, plan_id: rec.plan_id, current_day: rec.current_day,
-      verse_id: rec.verse_id, caret: rec.caret, prefs: rec.prefs ?? {}, updated_at: new Date().toISOString() });
+      verse_id: rec.verse_id, caret: rec.caret, updated_at: new Date().toISOString() });
   }, 3000);
 }
 

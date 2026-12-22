@@ -5,11 +5,11 @@ import { ping } from "./activity";
 
 export const refsText = (refs: Ref[]) => refs.map((r) => formatRange(r.s, r.e)).join("; ");
 
-/** Editor for a note (or sermon when kind = sermons). Autosaves locally, syncs in background. */
+/** Editor for a note. Autosaves locally, syncs in background. */
 export function docEditor(doc: DocRec, opts: { onClose?: () => void; onChange?: (d: DocRec) => void; compact?: boolean } = {}): HTMLElement {
   let t: number | undefined;
   const save = () => { ping("notes"); clearTimeout(t); t = window.setTimeout(() => { saveDoc(doc); opts.onChange?.(doc); }, 500); };
-  const title = h("input", { class: "title-input", placeholder: doc.kind === "notes" ? "Title (optional)" : "Sermon title", value: doc.title,
+  const title = h("input", { class: "title-input", placeholder: "Title (optional)", value: doc.title,
     oninput: (e: Event) => { stripDeadKey(title, e); doc.title = title.value; save(); } });
   const refIn = h("input", { placeholder: "References, e.g. Gen 1:1-3; John 1:1", value: refsText(doc.refs), spellcheck: false, autocapitalize: "off" });
   const refMsg = h("small", { class: "muted" });
@@ -21,16 +21,16 @@ export function docEditor(doc: DocRec, opts: { onClose?: () => void; onChange?: 
   refIn.addEventListener("blur", () => { refIn.value = refsText(doc.refs); refMsg.textContent = ""; });
   const tagIn = h("input", { placeholder: "Tags, comma separated (faith, covenant)", value: doc.tags.join(", "), autocapitalize: "off",
     oninput: () => { doc.tags = tagIn.value.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean); save(); } });
-  const body = h("textarea", { class: "body-input", placeholder: doc.kind === "notes" ? "Reflections, observations, questions, cross-references…" : "Write your sermon…",
+  const body = h("textarea", { class: "body-input", placeholder: "Reflections, observations, questions, cross-references…",
     oninput: (e: Event) => { stripDeadKey(body, e); doc.body = body.value; save(); } });
   body.value = doc.body;
   const del = h("button", { class: "ghost danger", onclick: async () => {
-    if (!(await ask("Delete this " + (doc.kind === "notes" ? "note" : "sermon") + "?", { ok: "Delete", danger: true }))) return;
+    if (!(await ask("Delete this note?", { ok: "Delete", danger: true }))) return;
     doc.deleted = true; saveDoc(doc); opts.onChange?.(doc); opts.onClose?.();
   } }, "Delete");
   const done = opts.onClose ? h("button", { onclick: () => { clearTimeout(t); saveDoc(doc).then(() => { opts.onChange?.(doc); opts.onClose!(); }); } }, "Done") : null;
   const wrap = h("div", { class: "doc-editor" + (opts.compact ? " compact" : "") },
-    title, h("label", {}, refIn, refMsg), doc.kind === "notes" ? tagIn : null, body,
+    title, h("label", {}, refIn, refMsg), tagIn, body,
     h("div", { class: "row end" }, h("small", { class: "muted grow" }, doc.revision ? "" : "New"), del, done));
   (wrap as any).focusBody = () => body.focus();
   return wrap;

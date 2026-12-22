@@ -1,0 +1,22 @@
+/* Paragraphs, poetry and section titles (see layout.ts) */
+.para, .line { display: block; height: 0; }
+.para { height: .72em; }
+.ind { display: inline-block; height: 1px; }
+/* Mostly-verse chapters: each line starts at the margin and, when it's too long, wraps further in. */
+.poetry { --hang: 2.6rem; padding-left: var(--hang) !important; }
+.poetry :is(.sec-title, .sec-desc, .sec-note), .poetry :is(.bb-v, .ref-v) .ind,
+.poetry :is(.para, .line, .ind, .sec-title, .sec-desc, .sec-note) + :is(.bb-v, .ref-v) > sup,
+.poetry > :is(.bb-v, .ref-v):first-of-type > sup { margin-left: calc(-1 * var(--hang)); }
+.poetry .il-active { margin-left: calc(-1 * var(--hang)); }
+.sec-title, .sec-desc, .sec-note { display: block; text-indent: 0; user-select: none; -webkit-user-select: none; }
+.sec-title { margin: 1.5em 0 .5em; font: 400 1.34em/1.25 var(--display); letter-spacing: 0; color: color-mix(in srgb, var(--accent) 45%, var(--ink)); text-wrap: balance; }
+.sec-desc { margin: 1em 0 .2em; font: italic .86em/1.4 var(--serif); color: var(--muted); }
+.sec-note { margin: 1.4em 0 .7em; padding: .55em .8em; border-radius: 10px; font: italic .8em/1.5 var(--serif); color: var(--ink-2); background: color-mix(in srgb, var(--accent-soft) 60%, transparent); }
+.sec-title + .sec-desc { margin-top: -.1em; }
+.sec-title:first-child, .sec-desc:first-child, .sec-note:first-child { margin-top: 0; }
+.superscript { font-style: italic; font-size: .93em; color: var(--ink-2); }
+/* In the writing column: quiet signposts between verses, never typed. */
+.tx-title { margin: 1.5rem 0 .35rem 2.6rem; font: 400 1.28rem/1.25 var(--display); color: color-mix(in srgb, var(--accent) 45%, var(--ink)); user-select: none; -webkit-user-select: none; }
+.tx-title.d, .tx-title.n { font: italic .86rem/1.45 var(--serif); color: var(--muted); }
+.verse.para-start { margin-top: .85rem; }
+.chapter + .tx-title { margin-top: .3rem; }

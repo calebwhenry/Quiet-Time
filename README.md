@@ -1,7 +1,7 @@
 # Quiet Time
 
 A private, cross-device app for transcribing the NIV 1984 Bible in a year (Nov 25, 2026 – Nov 24, 2027),
-with live accuracy checking, passage-linked notes and a sermon workspace.
+with live accuracy checking, passage-linked notes and a notebook for your own lessons and for notes on other people's.
 
 - **App:** https://calebwhenry.github.io/Quiet-Time/ (static, GitHub Pages)
 - **Data:** Supabase project `Quiet Time` (`mlnahaiheauylfbgqpky`), owner-only RLS, signups limited to an allowlist.
@@ -14,6 +14,8 @@ with live accuracy checking, passage-linked notes and a sermon workspace.
 | Live comparison (typing policy) | `src/compare.ts` (+ `compare.test.ts`) |
 | Local-first saving & sync | `src/store.ts` (IndexedDB queue → `save_transcriptions` / `save_doc` RPCs with revision checks) |
 | Workspace (Scripture / Transcribe / Notes) | `src/workspace.ts` |
+| Paragraphs, poetry lines and section titles | `src/layout.ts`; built by `tools/build_layout.py` into a private file, picked once in Settings, kept in `user_progress.prefs` (owner-only). **Never commit it: the titles are copyrighted.** |
+| Notebook (My lesson / Taking notes) | `src/study.ts`; old sermon drafts are copied in by `src/lessons.ts` |
 | Schema + RLS | `supabase/migrations/0001_init.sql`, seed in `supabase/seed/` |
 | NIV import | `tools/import_bible.py` |
 

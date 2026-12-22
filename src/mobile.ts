@@ -16,7 +16,6 @@ const ICON = {
   more: svg(`<circle cx="6" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="18" cy="12" r="1.4" fill="currentColor"/>`),
   people: svg(`<path d="M12 8v4M5 16v-4h14v4" ${S}/><circle cx="12" cy="6" r="2.5" ${S}/><circle cx="5" cy="18" r="2.5" ${S}/><circle cx="19" cy="18" r="2.5" ${S}/>`),
   map: svg(`<path d="M9 5 4 7v12l5-2 6 2 5-2V5l-5 2z" ${S}/><path d="M9 5v12M15 7v12" ${S}/>`),
-  sermons: svg(`<path d="M12 4.5v9" ${S}/><rect x="9" y="3" width="6" height="10.5" rx="3" ${S}/><path d="M6.5 11a5.5 5.5 0 0 0 11 0M12 16.5V20M8.5 20h7" ${S}/>`),
   plan: svg(`<rect x="4" y="5" width="16" height="15" rx="2" ${S}/><path d="M4 9.5h16M8.5 3v4M15.5 3v4M8 13h2M12 13h2M16 13h.5M8 16.5h2M12 16.5h2" ${S}/>`),
   settings: svg(`<circle cx="12" cy="12" r="2.8" ${S}/><path d="M12 3.5v2.2M12 18.3v2.2M20.5 12h-2.2M5.7 12H3.5M18 6l-1.6 1.6M7.6 16.4 6 18M18 18l-1.6-1.6M7.6 7.6 6 6" ${S}/>`),
   sun: svg(`<circle cx="12" cy="12" r="3.6" ${S}/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4" ${S}/>`),
@@ -55,7 +54,6 @@ export function mountMobileNav() {
     h("div", { class: "sheet-items" },
       item("#/map", "map", "Map", "Places and journeys of the Bible"),
       item("#/people", "people", "Genealogical Record", "Explore people and their families"),
-      item("#/sermons", "sermons", "Sermons", "Your sermon drafts"),
       item("#/plan", "plan", "Reading plan", "The whole year, day by day"),
       item("#/settings", "settings", "Settings", "Backups, export and security")),
     h("div", { class: "sheet-foot" }, themes, syncSlot));

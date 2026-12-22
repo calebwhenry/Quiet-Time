@@ -11,3 +11,6 @@ quiet-time-backup-*.json
 import/*.csv
 __pycache__/
 /mapsrc/
+
+# Section titles are part of the NIV: private, never committed
+*niv-layout*.json

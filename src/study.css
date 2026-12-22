@@ -32,7 +32,7 @@
 .bb-title { display: flex; flex-direction: column; align-items: center; gap: .1rem; margin: 0 0 2rem; font-weight: 400; text-align: center; }
 .bb-book-name { font: 600 11px var(--sans); letter-spacing: .24em; text-transform: uppercase; color: var(--muted); }
 .bb-chap-num { font: 400 4rem/1 var(--display); color: var(--ink); }
-.bb-text p { margin: 0; font: var(--text-size)/var(--lh) var(--serif); color: var(--ink); text-wrap: pretty; hanging-punctuation: first; }
+.bb-text p, .bb-flow { margin: 0; font: var(--text-size)/var(--lh) var(--serif); color: var(--ink); text-wrap: pretty; hanging-punctuation: first; }
 .bb-text sup { font: 600 .58em var(--sans); color: var(--accent); margin-right: .22em; vertical-align: .55em; }
 .bb-text .place { cursor: pointer; }
 .bb-text .place:focus-visible { outline: 2px solid var(--accent); border-radius: 3px; }
@@ -58,9 +58,8 @@
 .notebook-pane .nb-back { display: none; gap: .2rem; align-items: center; color: var(--ink-2); padding-left: .4rem; }
 .notebook-pane .nb-back span { display: inline-flex; }
 .notebook-pane.editing .nb-back { display: inline-flex; }
-.notebook-pane.editing .nb-search, .notebook-pane.editing .nb-new { display: none; }
+.notebook-pane.editing .nb-search { display: none; }
 .nb-search { width: min(15rem, 32vw); min-height: 32px; padding: .25rem .8rem; border-radius: 999px; font: .85rem var(--sans); }
-.nb-new { white-space: nowrap; }
 
 /* The pages: a grid of small cards. */
 .nb-grid-wrap { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 1.6rem 1.6rem 3rem; }
@@ -126,11 +125,6 @@
 .nb-tags { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
 .nb-tags-l { font: 500 .68rem var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-right: .15rem; }
 .nb-status { font: .75rem var(--sans); color: var(--muted); }
-.nb-empty { max-width: 26rem; margin: 12vh auto 0; padding: 0 1.2rem; text-align: center; }
-.nb-empty-ic { display: inline-grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; color: var(--accent); background: var(--accent-soft); }
-.nb-empty-ic svg { width: 24px; height: 24px; }
-.nb-empty-h { margin: 1rem 0 .3rem; font: 400 1.7rem/1.2 var(--display); }
-.nb-empty .muted { margin: 0 0 1.2rem; }
 
 @container nb (max-width: 760px) {
   .nb-grid-wrap { padding: 1rem .9rem 2.4rem; }
@@ -383,3 +377,20 @@
 .nb-pn-err { margin: 0; font: .82rem var(--sans); color: var(--err); }
 .nb-pn-foot { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; padding-top: .7rem; border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); font: .8rem var(--sans); }
 .nb-pn .nb-spin { width: 12px; height: 12px; }
+
+/* New page: a card like any other, with only a plus. */
+.nb-plus { align-items: center; justify-content: center; border-style: dashed; border-color: color-mix(in srgb, var(--accent) 38%, var(--line)); background: color-mix(in srgb, var(--panel) 55%, transparent); box-shadow: none; color: var(--accent); }
+[data-theme="dark"] .nb-plus { box-shadow: none; }
+.nb-plus-ic { display: grid; transition: transform .35s var(--ease); }
+.nb-plus:hover { background: var(--panel); }
+.nb-plus:hover .nb-plus-ic { transform: scale(1.12); }
+
+/* My lesson | Taking notes */
+.nb-mode { display: inline-flex; gap: 2px; margin: 0 0 1.1rem; padding: 3px; border-radius: 999px; background: color-mix(in srgb, var(--paper) 70%, var(--line)); }
+.nb-mode button { min-height: 32px; padding: .2rem .95rem; border: 0; border-radius: 999px; background: transparent; box-shadow: none; font: 500 .84rem var(--sans); color: var(--muted); }
+.nb-mode button:hover { color: var(--ink); }
+.nb-mode button[aria-checked="true"] { background: var(--panel); color: var(--ink); box-shadow: 0 1px 4px rgba(30, 24, 12, .14); }
+[data-theme="dark"] .nb-mode button[aria-checked="true"] { background: var(--accent-soft); }
+.nb-meta-in[hidden] { display: none; }
+/* Recording is for someone else's message; one already made stays reachable. */
+.notebook-pane.editing.own-lesson .nb-rec-start { display: none; }

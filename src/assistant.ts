@@ -167,7 +167,7 @@ function newThread() {
 function welcome() {
   const ideas = ctx.verse_id
     ? [`What’s the background of ${formatId(ctx.verse_id).replace(/:\d+$/, "")}?`, "Where else does this theme show up?", "What have I noted about this before?"]
-    : ["What did I write about faith?", "What reminders do I have coming up?", "Help me outline a sermon on Psalm 23"];
+    : ["What did I write about faith?", "What reminders do I have coming up?", "Help me outline a lesson on Psalm 23"];
   return h("div", { class: "ai-welcome" },
     h("span", { class: "ai-empty-mark", html: SPARK }),
     h("p", { class: "ai-welcome-h" }, "Ask anything about what you’re reading."),
