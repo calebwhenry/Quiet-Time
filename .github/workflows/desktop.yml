@@ -31,12 +31,14 @@ jobs:
         run: |
           V="${{ github.event.inputs.version }}"; [ -z "$V" ] && V="${GITHUB_REF_NAME#v}"
           echo "APP_VERSION=$V" >> "$GITHUB_ENV"
+          export APP_VERSION="$V"   # GITHUB_ENV only reaches later steps; the script below needs it now
           if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then echo "HAS_KEY=true" >> "$GITHUB_ENV"; else echo "HAS_KEY=false" >> "$GITHUB_ENV"; fi
           node -e '
             const fs = require("fs"), f = "src-tauri/tauri.conf.json", c = JSON.parse(fs.readFileSync(f, "utf8"));
             c.version = process.env.APP_VERSION;
             c.bundle.createUpdaterArtifacts = !!process.env.TAURI_SIGNING_PRIVATE_KEY;
             fs.writeFileSync(f, JSON.stringify(c, null, 2));'
+          grep -q "\"version\": \"$V\"" src-tauri/tauri.conf.json
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
