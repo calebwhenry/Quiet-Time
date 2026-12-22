@@ -154,3 +154,22 @@ body:has(.gr-pane.gr-open) .ai-fab { opacity:0; pointer-events:none; visibility:
 .gr-typing .gr-foot { display:none; }
 @container (max-width: 740px) { .gr-typing .gr-trail,.gr-typing .gr-find,.gr-typing .gr-lineage-status { display:none; } .gr-typing .gr-bio { flex-basis:72%; } }
 .gr-bio .gr-tabs { padding-right:38px; }
+
+.gr-navigation { display:flex; align-items:center; flex:none; margin:0 4% 12px; gap:16px; }
+.gr-navigation .gr-trail { margin:0; min-width:0; }
+.gr-navigation .gr-trail button { flex:none; }
+.gr-modes { display:flex; flex:none; padding:3px; border-radius:24px; background:var(--accent-soft); }
+.gr-modes button { border:0; background:transparent; min-height:34px; padding:5px 18px; font:500 14px var(--sans); color:var(--ink-2); }
+.gr-modes button[aria-pressed=true] { background:var(--panel); color:var(--tone); box-shadow:0 1px 5px #30190420; }
+.gr-tree-key { display:none; }
+.gr:has(.gr-tree) .gr-tree-key { display:inline; }
+.gr:has(.gr-tree) .gr-foot>span:first-child { display:none; }
+@container (max-width:740px) {
+  .gr-navigation { margin:0 3% 8px; gap:10px; }
+  .gr-modes button { padding:4px 12px; min-height:32px; font-size:13px; }
+  .gr-typing .gr-navigation { display:none; }
+}
+@media(max-height:600px) {
+  .gr-navigation { margin-bottom:4px; }
+  .gr-modes button { min-height:28px; padding:3px 12px; }
+}

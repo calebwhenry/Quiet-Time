@@ -1,3 +1,5 @@
+import { generations, treeLens } from "./generations";
+import { paintTree } from "./treePainter";
 import { h } from "./ui";
 import type { Data } from "./record";
 import type { Lineage } from "./lineage";
@@ -71,6 +73,9 @@ export function familyCanvas(host:HTMLElement, db:Data, initial:number, pick:(id
   const mapCtx=mini.getContext("2d")!;
   let miniScale=Math.min(272/(right-left),186/(bottom-top));
   let filter:Lineage|null=null;
+  let tree:ReturnType<typeof generations>|undefined;
+  let vertical=false;
+  let previous:{view:View;selected:number;all:boolean;filter:Lineage|null}|undefined;
   let active=points;
   const count=h("span",{class:"gr-count"},people.length.toLocaleString()+" records");
   host.append(canvas,tools,count,mini);
@@ -104,12 +109,12 @@ export function familyCanvas(host:HTMLElement, db:Data, initial:number, pick:(id
     dpr=Math.min(window.devicePixelRatio||1,2,Math.sqrt(6200000/(w*ht)));
     canvas.width=Math.round(w*dpr);canvas.height=Math.round(ht*dpr);
     ctx.setTransform(dpr,0,0,dpr,0,0);
-    fit=Math.max(.002,Math.min(.85,(w-42)/Math.max(130,right-left),(ht-82)/Math.max(130,bottom-top)));
+    fit=Math.max(.002,Math.min(.85,(w-42)/Math.max(130,right-left),Math.max(28,ht-(vertical?132:82))/Math.max(130,bottom-top)));
     if (all) { view=overviewView(); flight=null; }
     if(first) view.zoom=normal();
     fresh=true;request();
   }
-  function normal(){return Math.max(fit,clamp(Math.min(w,ht)/1140,.32,.65));}
+  function normal(){return Math.max(fit,vertical?clamp(w/1670,.54,.72):clamp(Math.min(w,ht)/1140,.32,.65));}
   function stop(){flight=null;wheel=null;vx=vy=0;all=false;}
   function request(){if(!frame&&!dead) frame=requestAnimationFrame(tick);}
   function go(to:View,overviewMode=false){
@@ -120,24 +125,56 @@ export function familyCanvas(host:HTMLElement, db:Data, initial:number, pick:(id
     else flight={from:{...view},to,start:performance.now(),ms:clamp(320+apart*70,350,920),arc};
     request();
   }
-  function setLineage(next:Lineage|null){
-    filter=next; active=next?points.filter(p=>next.ids.has(p.id)):points;
+  function arrange(){
+    const positions=vertical?tree!.positions(filter):null;
+    points.forEach((p,i)=>{
+      p.x=positions?.[i].x??layout[i][0];p.y=positions?.[i].y??layout[i][1];
+    });
+    const visibleIds=filter?.ids;
+    active=visibleIds?points.filter(p=>visibleIds.has(p.id)):points;
     const xx=active.map(p=>p.x),yy=active.map(p=>p.y);
     left=Math.min(...xx);right=Math.max(...xx);top=Math.min(...yy);bottom=Math.max(...yy);
     center={x:(left+right)/2,y:(top+bottom)/2};
     miniScale=Math.min(272/Math.max(1,right-left),186/Math.max(1,bottom-top));
-    selected=next?.root??selected; nearest=selected; hover=-1; hits.length=0; fades.fill(0);
+    nearest=selected; hover=-1; hits.length=0; fades.fill(0);
+    hands.clear();tap=null;stop();resize();
+  }
+  function setTree(on:boolean){
+    if(vertical===on)return;
+    const restore=previous;
+    previous={view:{...view},selected,all,filter};
+    vertical=on;
+    if(on)tree??=generations(db);
+    arrange();
+    canvas.setAttribute("aria-label",(on?"Generational tree":"Family map")+". Arrow keys move, plus and minus zoom, zero fits the view, Enter opens the nearest person.");
+    if(restore&&restore.selected===selected&&restore.filter===filter){
+      all=restore.all;view=all?overviewView():{...restore.view,zoom:Math.max(restore.view.zoom,fit)};
+    }else if(previous.all){
+      all=true;view=overviewView();
+    }else view={x:points[selected].x,y:points[selected].y,zoom:normal()};
+    request();
+  }
+  function setLineage(next:Lineage|null){
+    filter=next;selected=next?.root??selected;arrange();
     overview.textContent=next?"Fit lineage":"View all";
     overview.setAttribute("aria-label",next?"Fit isolated lineage":"View all "+people.length.toLocaleString()+" records");
     count.textContent=active.length.toLocaleString()+" records";
-    stop(); resize(); go(overviewView(),true);
+    go(overviewView(),true);
   }
   function focus(id:number) {
     selected=id; hover=-1;
     go({x:points[id].x,y:points[id].y,zoom:clamp(view.zoom,normal(),1.1)});
   }
+  // Tall displays can use their full height at fit without clipping the
+  // widest row. Ease back to natural proportions as labels come into view.
+  function stretch(zoom:number){
+    const extra=Math.max(0,Math.min(.12,(ht-132)/Math.max(130,bottom-top))-fit);
+    return 1+extra*(1-smooth((zoom-fit)/.3))/zoom;
+  }
   function offset(p:Point,zoom=view.zoom){
-    return lens(w,ht,zoom,amount*smooth((zoom-fit)/.08)).inverse(p.x-w/2,p.y-ht/2);
+    const power=amount*smooth((zoom-fit)/.08);
+    const projection=vertical?treeLens(w,ht,zoom,power,stretch(zoom)):lens(w,ht,zoom,power);
+    return projection.inverse(p.x-w/2,p.y-ht/2);
   }
   // Hold the grabbed world point under the pointer (or pinch midpoint)
   // through both the zoom and the nonlinear lens.
@@ -193,6 +230,11 @@ export function familyCanvas(host:HTMLElement, db:Data, initial:number, pick:(id
     const paper=dark?"#111520":"#f8f5ef",ink=dark?"#f2ece0":"#252330",gold=dark?"#f2bb7e":"#a76430";
     const colors=dark?["#dda26d","#c6b070","#87b6aa","#9baede","#c69b99","#a997ce","#7cb6c2"]:
       ["#b77944","#af8741","#538375","#687ea6","#b46c62","#8c739f","#388493"];
+    if(vertical){
+      nearest=paintTree(ctx,db,tree!,points,active,filter,view,w,ht,amount*smooth((view.zoom-fit)/.08),selected,hover,hits,sprite,dark,stretch(view.zoom));
+      finish(colors,ink);
+      return false;
+    }
     const {zoom}=view, {scale}=lens(w,ht,zoom,amount*smooth((zoom-fit)/.08));
     const overviewAlpha=1-smooth((zoom-fit)/.067);
     ctx.globalAlpha=1;ctx.fillStyle=paper;ctx.fillRect(0,0,w,ht);
@@ -328,11 +370,14 @@ export function familyCanvas(host:HTMLElement, db:Data, initial:number, pick:(id
       ctx.fillText(people[nearest].name+"  "+arrow,w/2,ht/2);
       hits.push({x:w/2,y:ht/2,w:170,h:44,id:nearest});
     }
+    finish(colors,ink);
+    return fading;
+  }
+  function finish(colors:string[],ink:string){
     locator(colors,ink);
-    const percent=Math.max(1,Math.round(zoom*100))+"%";
+    const percent=Math.max(1,Math.round(view.zoom*100))+"%";
     if(zoomLabel.textContent!==percent)zoomLabel.textContent=percent;
     if(overview.getAttribute("aria-pressed")!==String(all))overview.setAttribute("aria-pressed",String(all));
-    return fading;
   }
   function coords(e:MouseEvent){
     const box=canvas.getBoundingClientRect();
@@ -436,5 +481,5 @@ export function familyCanvas(host:HTMLElement, db:Data, initial:number, pick:(id
   sprite.onload=request;
   sprite.src=new URL("./people/portraits.webp",document.baseURI).href;
   resize();
-  return {focus,canvas,setLineage};
+  return {focus,canvas,setLineage,setTree};
 }

@@ -1,13 +1,14 @@
 import type { Data } from "./record";
 
+export const descentKinds = new Set(["parent","ancestor","lineage","grandparent","adoption","household"]);
+
 // A recorded genealogy can include legal/adoptive kin, skipped generations,
 // and disputed routes. Never turn across a sibling or marriage edge.
 export function isolateLineage(db: Pick<Data,"people"|"links">, root: number) {
-  const kinds = new Set(["parent","ancestor","lineage","grandparent","adoption","household"]);
   const up: number[][] = db.people.map(()=>[]);
   const down: number[][] = db.people.map(()=>[]);
   db.links.forEach((l,i)=>{
-    if (!kinds.has(l.kind)) return;
+    if (!descentKinds.has(l.kind)) return;
     up[l.b].push(i); down[l.a].push(i);
   });
   const edges = new Set<number>();
