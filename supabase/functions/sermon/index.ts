@@ -1,11 +1,11 @@
 // Sermon recordings: transcribe one part at a time, then draft notebook notes from the whole transcript.
-// Runs as the signed-in owner (RLS applies to every read and write). Keys live only in function secrets:
+// Runs as the signed-in person (RLS applies to every read and write). Keys live only in function secrets:
 //   GROQ_API_KEY   (preferred: Whisper large-v3 on Groq) or OPENAI_API_KEY (Whisper on OpenAI)
 //   ANTHROPIC_API_KEY for the drafted notes.
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 
 const DRAFT_MODEL = Deno.env.get("SERMON_DRAFT_MODEL") ?? Deno.env.get("ASSISTANT_MODEL") ?? "claude-sonnet-5-5";
-const DAILY_USD = Number(Deno.env.get("ASSISTANT_DAILY_USD") ?? "3");
+const DAILY_USD = Number(Deno.env.get("ASSISTANT_DAILY_USD") ?? "3"), TOTAL_USD = Number(Deno.env.get("ASSISTANT_TOTAL_USD") ?? "15"); // as in the assistant
 const PRICES: Record<string, number[]> = { "claude-sonnet-5-5": [2, 10], "claude-haiku-5-5": [0.1, 0.5], "claude-opus-5-5": [4, 20] };
 
 const cors = {
@@ -14,7 +14,6 @@ const cors = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
-const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
 const clock = (s: number) => { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return `${h ? `${h}:${String(m).padStart(2, "0")}` : m}:${String(x).padStart(2, "0")}`; };
 
 // Names Whisper tends to miss in sermons; the end of the previous part keeps sentences continuous.
@@ -29,8 +28,8 @@ function transcriber() {
   return null;
 }
 async function overBudget(sb: SupabaseClient) {
-  const { data } = await sb.from("ai_usage").select("usd").eq("day", today()).maybeSingle();
-  return data && Number(data.usd) >= DAILY_USD;
+  const { data } = await sb.rpc("ai_budget", { p_user: DAILY_USD, p_total: TOTAL_USD });
+  return data !== "ok";
 }
 
 async function transcribe(sb: SupabaseClient, recId: string, idx: number) {
@@ -75,9 +74,9 @@ async function transcribe(sb: SupabaseClient, recId: string, idx: number) {
   return json({ ok: true, chars: text.length });
 }
 
-const DRAFT_SYSTEM = `You turn a sermon transcript into clear notes for Caleb's personal notebook. He was listening and may have typed a few notes of his own; yours are shown beside his.
+const DRAFT_SYSTEM = `You turn a sermon transcript into clear notes for the listener's personal notebook. They may have typed a few notes of their own; yours are shown beside those.
 
-Write in this exact plain-text format (it is rendered by his notebook):
+Write in this exact plain-text format (it is rendered by the notebook):
 - "# " for at most one main heading, "## " for section headings.
 - Bullets start with "• ". A sub-point is indented four spaces and starts with "◦ ", a third level eight spaces and "▪ ".
 - **double asterisks** for bold key phrases, sparingly. Never use a single asterisk, underscores, numbered lists, tables or "-" bullets.
@@ -94,7 +93,7 @@ Rules:
 - Only what the preacher said. Do not add your own teaching, and never quote the text of a Bible verse — give its reference.
 - The transcript comes from speech recognition: fix obvious mis-hearings of names and books (e.g. "Philippines" → "Philippians") but don't guess at unclear content; leave it out.
 - Concise: notes, not prose. Usually 250–600 words.
-- His typed notes are context (what struck him); your notes should still stand on their own as a full summary.
+- Their typed notes are context (what struck them); your notes should still stand on their own as a full summary.
 
 Reply with:
 <title>a short sermon title, from the preacher's own words if he gave one</title>
@@ -146,7 +145,7 @@ async function draft(sb: SupabaseClient, recIds: string[], page: { title?: strin
   if (cur) lines.push(`[${clock(at)}] ${cur}`);
   const transcript = lines.join("\n").slice(0, 150000);
   if (transcript.replace(/\[[\d:]+\]/g, "").trim().length < 40) return json({ draft: "", title: "", speaker: "" });
-  const user = `Notebook page title: ${page.title || "(none yet)"}\nSpeaker: ${page.speaker || "(not given)"}\n\nHis own notes so far:\n${(page.notes ?? "").slice(0, 6000) || "(none)"}\n\nTranscript:\n${transcript}`;
+  const user = `Notebook page title: ${page.title || "(none yet)"}\nSpeaker: ${page.speaker || "(not given)"}\n\nThe listener's own notes so far:\n${(page.notes ?? "").slice(0, 6000) || "(none)"}\n\nTranscript:\n${transcript}`;
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
@@ -174,8 +173,8 @@ Deno.serve(async (req) => {
   const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
     global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } }, auth: { persistSession: false },
   });
-  const { data: isOwner } = await sb.rpc("is_owner");
-  if (!isOwner) return json({ error: "Not authorized." }, 403);
+  const { data: isMember } = await sb.rpc("is_owner");
+  if (!isMember) return json({ error: "Not authorized." }, 403);
   let body: any;
   try { body = await req.json(); } catch { return json({ error: "Bad request" }, 400); }
   const recId = String(body.recording_id ?? "");

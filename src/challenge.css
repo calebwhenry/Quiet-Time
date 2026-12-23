@@ -1,0 +1,64 @@
+/* The Challenge (challenge.ts): an invitation, then the sun and sky that set the pace */
+.ch-intro { max-width: 82rem; margin: 0 auto; padding: clamp(2rem, 9vh, 7rem) clamp(1.4rem, 4vw, 4rem) 5rem; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: clamp(2.5rem, 7vw, 7rem); align-items: end; }
+.ch-intro > * { animation: ch-in .9s var(--ease) both; } .ch-side { animation-delay: .12s !important; }
+@keyframes ch-in { from { opacity: 0; transform: translateY(16px); } }
+.ch-title { font: 400 clamp(3.6rem, 8.2vw, 8rem)/.9 var(--display); letter-spacing: -.03em; margin: 0 0 2rem; text-wrap: balance; } .ch-title em { color: var(--accent); }
+.ch-say { font: 1.2rem/1.6 var(--serif); color: var(--ink-2); max-width: 37rem; margin: 0; text-wrap: pretty; }
+.ch-go { display: flex; flex-wrap: wrap; gap: .7rem; align-items: center; margin-top: 2.2rem; }
+.ch-intro .ch-go .primary, .ch-intro .ch-go .button { padding: .9rem 1.6rem; font-size: 1rem; }
+.ch-fine { font-size: 13px; color: var(--muted); max-width: 30rem; margin: 1.2rem 0 0; }
+.ch-facts { display: grid; grid-template-columns: auto auto auto; justify-content: space-between; margin: 0 0 1.6rem; padding-bottom: 1.4rem; border-bottom: 1px solid var(--line); }
+.ch-facts div { display: flex; flex-direction: column-reverse; } .ch-facts dd { margin: 0; font: 400 clamp(2rem, 3.2vw, 3rem)/1 var(--display); letter-spacing: -.02em; } .ch-facts dt { font-size: 13px; color: var(--muted); }
+.ch-points { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.15rem; }
+.ch-points li { display: grid; gap: .15rem; } .ch-points strong { font: 400 1.4rem/1.2 var(--display); } .ch-points span { font-size: 14.5px; line-height: 1.55; color: var(--ink-2); max-width: 27rem; }
+
+/* ---- the sky ---- */
+.ch-set { --land: #131830; position: relative; margin: 0 14px 14px; border-radius: 30px; overflow: hidden; color: #fff; isolation: isolate; background: var(--land); display: flex; flex-direction: column; }
+.ch-set::before { content: ""; position: absolute; inset: 0 0 auto; height: 100%; z-index: -1; background: radial-gradient(60% 34rem at var(--sx) 26rem, color-mix(in srgb, var(--sun) 34%, transparent), transparent 70%), linear-gradient(180deg, var(--top), var(--mid) 17rem, var(--low) 30rem); }
+.ch-top { text-align: center; padding: 2rem 1.2rem 0; } .ch-top h1 { font: 400 clamp(2.3rem, 4.4vw, 3.9rem)/1 var(--display); letter-spacing: -.02em; margin: 0 0 .5rem; } .ch-top p { margin: 0; color: rgba(255, 255, 255, .85); font-size: 15px; }
+.ch-art { position: relative; width: min(100% - 2rem, 62rem); margin: 3.1rem auto 0; aspect-ratio: 1000 / 330; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.ch-art.held { cursor: grabbing; } .ch-art svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.stars { opacity: var(--stars); } .arc { stroke: rgba(255, 255, 255, .32); stroke-width: 1.5; stroke-dasharray: 2 7; stroke-linecap: round; } .arc.done { stroke: rgba(255, 255, 255, .9); stroke-dasharray: none; stroke-width: 1.6; }
+.ticks circle { fill: #fff; } .sun .disc { fill: var(--sun); transition: r .3s var(--ease); } .held .disc { r: 29; } .sun .focus { fill: none; stroke: #fff; stroke-width: 2; opacity: 0; }
+.ch-art:has(input:focus-visible) .focus { opacity: 1; }
+.stop { position: absolute; transform: translate(-50%, -50%); background: none; border: 0; box-shadow: none; color: rgba(255, 255, 255, .84); font: 500 13px/1 var(--sans); padding: .6rem; min-height: 0; white-space: nowrap; border-radius: 99px; transition: opacity .25s; }
+.stop:hover, .stop:active { transform: translate(-50%, -50%); }
+.stop:hover { color: #fff; background: rgba(255, 255, 255, .12); } .stop.near { opacity: 0; pointer-events: none; }
+.sun-label { position: absolute; transform: translate(-50%, calc(-100% - 2.5rem)); font: italic 400 1.7rem/1 var(--display); white-space: nowrap; pointer-events: none; text-shadow: 0 1px 14px rgba(10, 14, 40, .35); }
+
+/* ---- the land under it ---- */
+.ch-land { position: relative; flex: 1; background: var(--land); padding: 0 clamp(1.2rem, 4vw, 3.5rem) 2.6rem; }
+.ch-land::before { content: ""; position: absolute; left: 0; right: 0; bottom: calc(100% - 1px); height: 44px; background: var(--land); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 58' preserveAspectRatio='none'%3E%3Cpath d='M0 58V34C90 12 170 8 262 25c78 14 120 24 205 14 92-11 150-36 262-27 104 8 176 32 271 16v30z'/%3E%3C/svg%3E") 0 0 / 100% 100%; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 58' preserveAspectRatio='none'%3E%3Cpath d='M0 58V34C90 12 170 8 262 25c78 14 120 24 205 14 92-11 150-36 262-27 104 8 176 32 271 16v30z'/%3E%3C/svg%3E") 0 0 / 100% 100%; pointer-events: none; }
+.ch-land > * { max-width: 62rem; margin-left: auto; margin-right: auto; }
+.ch-read { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 1.5rem; padding-top: .6rem; }
+.ch-pace { text-align: center; } .ch-pace p { margin: 0; } .ch-num { font: 400 clamp(4.6rem, 8.5vw, 7.4rem)/.86 var(--display); letter-spacing: -.035em; font-variant-numeric: tabular-nums; } .ch-unit { font: italic 400 clamp(1.4rem, 2.3vw, 2rem)/1 var(--display); color: rgba(255, 255, 255, .8); margin-left: .2rem; }
+.ch-pace .ch-time { margin-top: .7rem; font-size: 14px; color: rgba(255, 255, 255, .72); }
+.ch-date { display: grid; gap: .35rem; justify-self: start; } .ch-date:last-child { justify-self: end; } .ch-date span { font-size: 12.5px; color: rgba(255, 255, 255, .7); }
+.ch-date input { color-scheme: dark; font: 400 16px/1 var(--sans); color: #fff; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .2); border-radius: 14px; padding: .8rem .9rem; min-height: 48px; width: 11.2rem; max-width: 100%; }
+.ch-date input:focus { outline: none; border-color: rgba(255, 255, 255, .7); box-shadow: 0 0 0 3px rgba(255, 255, 255, .13); }
+.ch-land h2 { font: 400 1.5rem/1 var(--display); margin-top: 2rem; margin-bottom: .2rem; }
+.ch-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .9rem; }
+.wk { display: grid; align-content: start; gap: .18rem; min-width: 0; font-size: 12.5px; line-height: 1.35; color: rgba(255, 255, 255, .7); } .wk strong { color: #fff; font-weight: 500; font-size: 13px; margin-top: .5rem; }
+.wk-pages { height: 112px; display: flex; flex-direction: column; justify-content: flex-end; gap: 3px; border-bottom: 1px solid rgba(255, 255, 255, .22); padding-bottom: 7px; }
+.wk-pages i { display: block; flex: 0 1 9px; min-height: 3px; width: var(--w); border-radius: 3px; background: #e9e2d3; animation: line-in .4s var(--ease) both; } .wk-pages .nt { background: #dd9a63; }
+@keyframes line-in { from { width: 0; } }
+.ch-road { font: 1.06rem/1.55 var(--serif); color: rgba(255, 255, 255, .78); margin-top: 1.5rem; margin-bottom: 0; } .ch-road b { font-weight: 500; color: #fff; }
+.ch-set .ch-go { margin-top: 1.6rem; justify-content: center; } .ch-set .btn-glass { border: 0; } .ch-set .form-msg { margin-top: .9rem; text-align: center; }
+.ch-light { position: fixed; inset: 0; z-index: 90; background: #fff3dc; pointer-events: none; }
+
+/* Where the challenge is offered elsewhere */
+.season .season-cta { margin-top: .2rem; }
+
+@media (max-width: 900px) {
+  .ch-intro { grid-template-columns: minmax(0, 1fr); align-items: start; padding-top: 2.4rem; }
+  .ch-read { grid-template-columns: 1fr 1fr; } .ch-pace { grid-column: 1 / -1; grid-row: 1; }
+  .ch-date input { width: 100%; } .ch-date, .ch-date:last-child { justify-self: stretch; }
+}
+@media (max-width: 640px) {
+  .ch-intro { padding: calc(1.8rem + env(safe-area-inset-top)) 1.2rem 2.5rem; } .ch-title { margin-bottom: 1.2rem; } .ch-say { font-size: 1.08rem; }
+  .ch-set { margin: 0 8px 8px; border-radius: 24px; } .ch-top { padding-top: 1.7rem; }
+  .ch-art { margin-top: 3.4rem; width: calc(100% - 1.4rem); } .sun .disc { r: 38; } .held .disc { r: 44; } .sun .focus { r: 54; } .ticks circle { r: 8; } .arc { stroke-width: 3; stroke-dasharray: 4 13; } .arc.done { stroke-width: 3; }
+  .sun-label { font-size: 1.35rem; transform: translate(-50%, calc(-100% - 1.35rem)); } .stop { display: none; }
+  .ch-stops { display: flex; } .ch-week { gap: .45rem; } .wk { font-size: 10.5px; } .wk strong { font-size: 11.5px; } .wk-pages { height: 96px; }
+  .ch-date input { padding: .7rem .6rem; font-size: 15px; }
+}

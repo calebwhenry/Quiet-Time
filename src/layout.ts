@@ -1,5 +1,5 @@
 // The NIV's own paragraphs, poetry lines and section titles. The data is private (section titles belong to the
-// translation), so it is loaded once from a file in Settings, kept in the owner's Supabase row and cached here.
+// translation), so it is loaded once from a file in Settings, kept in a members-only table and cached here.
 // Nothing in it is ever typed or checked: it only shapes how Scripture is shown.
 import * as idb from "./idb";
 import { sb } from "./supabase";
@@ -25,33 +25,20 @@ export function loadLayout(): Promise<boolean> {
   if (layout) return Promise.resolve(true);
   return pending ??= (async () => {
     let packed = await idb.get<Packed>("kv", "bible-layout");
-    if (packed) heal(packed);
-    else if (navigator.onLine) {
-      const { data } = await sb.from("user_progress").select("layout:prefs->bible_layout").maybeSingle();
-      packed = (data as any)?.layout ?? undefined;
+    if (!packed && navigator.onLine) {
+      const { data } = await sb.from("bible_layouts").select("data").maybeSingle();
+      packed = (data as any)?.data ?? undefined;
       if (packed) await idb.put("kv", packed, "bible-layout");
     }
     if (packed) layout = await unpack(packed);
     return !!layout;
   })().catch(() => false).finally(() => { pending = null; });
 }
-/** App versions before this one could clear the cloud copy when saving the reading position: put it back. */
-async function heal(packed: Packed) {
-  if (!navigator.onLine) return;
-  try {
-    const { data, error } = await sb.from("user_progress").select("prefs_v:prefs->bible_layout->v").maybeSingle();
-    if (!error && (data as any)?.prefs_v == null) await upload(packed);
-  } catch { /* next time */ }
-}
 async function upload(packed: Packed) {
-  const { data: u } = await sb.auth.getUser();
-  if (!u.user) throw new Error("Connect to the internet and try again.");
-  const { data, error: e1 } = await sb.from("user_progress").select("prefs").maybeSingle();
-  if (e1) throw e1;
-  const { error } = await sb.from("user_progress").upsert({ owner_id: u.user.id, prefs: { ...((data as any)?.prefs ?? {}), bible_layout: packed } });
+  const { error } = await sb.from("bible_layouts").upsert({ id: 1, data: packed, updated_at: new Date().toISOString() });
   if (error) throw error;
 }
-/** Settings: keep the file in the owner's private row so every device gets it. */
+/** Settings (only for whoever runs the app): keep the file where every member can read it. */
 export async function importLayout(text: string) {
   let packed: Packed;
   try { packed = JSON.parse(text); } catch { throw new Error("That isn’t a Quiet Time paragraphs file."); }

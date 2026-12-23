@@ -7,13 +7,15 @@ import "./style.css";
 import "./mobile.css";
 import { sb, configured } from "./supabase";
 import { initStore, loadPlan, pullDocs, type Plan } from "./store";
+import { welcomePage, openFor, lastEmail } from "./auth";
+import { challengePage } from "./challenge";
 import { renderWorkspace } from "./workspace";
 import { journeyPage, openDay, closeDay, settleMotion } from "./journey";
 import { studyPage } from "./study";
 import { notesPage, planPage, settingsPage } from "./pages";
 import { moveSermonsToNotebook } from "./lessons";
 import "./layout.css";
-import { dashboard, loginPage, topbar } from "./home";
+import { dashboard, topbar } from "./home";
 import { mountAssistant, setAssistantContext } from "./assistant";
 import { mountRecordingIndicator } from "./recordingUi";
 import { initRecordings } from "./recorder";
@@ -28,6 +30,7 @@ document.documentElement.dataset.theme = localStorage.getItem("qt-theme") ??
 
 let plan: Plan | null = null;
 let started = false;
+let emailBefore: string | null = null; // who last used this device, before anyone logs in now
 let lastDay = 0; // the day whose writing is on screen, if any
 
 async function route() {
@@ -45,6 +48,7 @@ async function route() {
     location.replace(`#/study?p=bible${d?.[0] ? `&r=${d[0].start_id}` : ""}`);
     return;
   }
+  if (!plan && ["day", "write", "plan"].includes(parts[0])) { location.replace("#/challenge"); return; }
   try {
     if (parts[0] === "day" && plan) {
       const p = plan, d = Number(parts[1]);
@@ -56,11 +60,13 @@ async function route() {
       if (leaving) await closeDay(root, leaving, () => journeyPage(root, p, topbar(), leaving));
       else await journeyPage(root, p, topbar());
     }
+    else if (parts[0] === "challenge") await challengePage(root, topbar(), plan && { start_date: plan.start_date, end_date: plan.end_date }, async () => {
+      plan = await loadPlan(); location.hash = "#/write"; });
     else if (parts[0] === "notes") await notesPage(root, params);
     else if (parts[0] === "study") await studyPage(root, params, plan);
     else if (parts[0] === "sermons") { location.replace("#/study?p=notebook"); return; }
     else if (parts[0] === "plan") planPage(root, plan);
-    else if (parts[0] === "settings") settingsPage(root);
+    else if (parts[0] === "settings") settingsPage(root, plan);
     else if (parts[0] === "people") {
       const { recordPage } = await import("./record");
       if (location.hash.split("?")[0] === "#/people") recordPage(root, params, topbar());
@@ -72,9 +78,13 @@ async function route() {
   }
 }
 
-async function start() {
+/** `returning`: the session was already on this device when the app opened. */
+async function start(returning: boolean) {
   if (started) return;
+  const { data } = await sb.auth.getSession();
+  if (!data.session || started) return;
   started = true;
+  openFor(data.session.user, returning, emailBefore);
   await initStore();
   startActivity();
   mountAssistant();
@@ -86,6 +96,11 @@ async function start() {
   // Drafts from the old Sermons section become "My lesson" pages in the notebook.
   Promise.all([pullDocs("sermons"), pullDocs("notebook")]).then(moveSermonsToNotebook).catch(() => {});
   window.addEventListener("hashchange", route);
+  // Taken, changed or left, here or on another device. A page being written on is left alone until he moves on.
+  window.addEventListener("qt-challenge", async () => {
+    plan = await loadPlan();
+    if (["", "#/", "#/write", "#/settings"].includes(location.hash.split("?")[0])) route();
+  });
   route();
 }
 
@@ -94,14 +109,15 @@ async function boot() {
     root.replaceChildren(h("main", { class: "login" }, h("h1", {}, "Quiet Time"), h("p", {}, "Supabase is not configured. Copy .env.example to .env.local and fill in the project URL and publishable key.")));
     return;
   }
-  sb.auth.onAuthStateChange((event, session) => {
-    if (event === "SIGNED_OUT") { started = false; }
-    else if (session && !started && event === "SIGNED_IN") start();
+  sb.auth.onAuthStateChange((event) => {
+    // Signed out in another tab, or the session was ended: never leave someone's pages on screen.
+    if (event === "SIGNED_OUT" && started) location.reload();
   });
   const { data } = await sb.auth.getSession();
   // Offline with a stored session still works: the app runs from IndexedDB.
-  if (data.session) start();
-  else loginPage(root, () => start());
+  emailBefore = lastEmail();
+  if (data.session) start(true);
+  else welcomePage(root, () => start(false));
 }
 
 boot();

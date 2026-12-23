@@ -17,6 +17,8 @@ with live accuracy checking, passage-linked notes and a notebook for your own le
 | Workspace (Scripture / Transcribe / Notes) | `src/workspace.ts` (the Scripture column runs through the whole Bible, chapter by chapter) |
 | Paragraphs, poetry lines and section titles | `src/layout.ts`; built by `tools/build_layout.py` into a private file, picked once in Settings, kept in `user_progress.prefs` (owner-only). **Never commit it: the titles are copyrighted.** |
 | Notebook (My lesson / Taking notes) | `src/study.ts`; old sermon drafts are copied in by `src/lessons.ts` |
+| Accounts: welcome screen, log in, create a profile, recovery | `src/auth.ts`, `supabase/functions/create-account`, `supabase/functions/recover-password` |
+| The Challenge (choose the dates; the plan divided over any length) | `src/challenge.ts`, `src/retime.ts` (+ `retime.test.ts`) |
 | Schema + RLS | `supabase/migrations/0001_init.sql`, seed in `supabase/seed/` |
 | NIV import | `tools/import_bible.py` |
 
@@ -158,3 +160,16 @@ On a notebook page, **Record** (top bar) captures the sermon while you type: mon
 ## Backups
 Backup page → **Full backup (JSON)** and **Readable copy (Markdown)**. Restore adds missing items and never overwrites.
 The Supabase free tier pauses projects after ~1 week of inactivity and has no downloadable backups, so export regularly.
+
+## Accounts
+
+Anyone can create a profile (13 and over). `profiles` is what makes an account a member: every policy asks `is_owner()`, which now means
+"has a profile", *and* `owner_id = auth.uid()`, so people never see each other's writing. Profiles are only ever made by the
+`create-account` function. `app_allowlist` holds whoever runs the app (`is_admin()`). On a shared device each person has their own local
+database (`openFor` in `src/auth.ts`). The app sends no email: a forgotten password is reset with the recovery code shown at sign-up.
+
+Assistant spending is limited per person (`ASSISTANT_DAILY_USD`, default 3) and for everyone together (`ASSISTANT_TOTAL_USD`, default 15;
+the admin is exempt).
+
+Deploying this version, in order: migration `0008_accounts_and_challenges.sql`; functions `create-account` (verify_jwt = false),
+`assistant` and `sermon`; then the website and the Mac app.

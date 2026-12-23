@@ -1,4 +1,4 @@
-// Transcribe: all 365 days as circles. A circle opens into that day's writing, and the writing closes back into it.
+// Transcribe: every day of the challenge as circles. A circle opens into that day's writing, and the writing closes back into it.
 import { loadDays, type DayState, type Pace } from "./progress";
 import { pullAllTx, type Plan } from "./store";
 import { BOOK_NAMES } from "./books";
@@ -14,7 +14,8 @@ const label = (s: string) => s.replace(/(\d)-(\d)/g, "$1–$2");
 const n = (k: number, one: string) => `${k} ${one}${k === 1 ? "" : "s"}`;
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-function headline(p: Pace, total: number): (Node | string)[] {
+function headline(p: Pace, total: number, today: number): (Node | string)[] {
+  if (today < 1 && !p.written) return ["You begin in ", h("em", {}, n(1 - today, "day"))];
   if (p.next === null) return ["You’ve written the ", h("em", {}, "whole Bible"), "!"];
   if (p.diff > 0) return ["You are ", h("em", {}, n(p.diff, "day")), " ahead!"];
   if (p.diff < 0) return ["You are ", h("em", {}, n(-p.diff, "day")), " behind"];
@@ -65,7 +66,7 @@ export async function journeyPage(root: HTMLElement, plan: Plan, top: HTMLElemen
     let k = 0;
     side.replaceChildren(...[
       h("p", { class: "eyebrow" }, today < 1 ? `Begins ${dateOf(1)}` : today > total ? "The year is complete" : `Day ${today} · ${dateOf(today)}`),
-      h("h1", { class: "j-head" }, ...headline(pace, total)),
+      h("h1", { class: "j-head" }, ...headline(pace, total, today)),
       h("p", { class: "j-proj" }, ...(pace.next === null ? ["Every day is written."]
         : pace.finish ? ["You are projected to finish on ", h("strong", {}, dateOf(pace.finish, { month: "long", day: "numeric", year: "numeric" })), "."]
         : ["Write your first day to see when you’re projected to finish."])),
@@ -73,6 +74,7 @@ export async function journeyPage(root: HTMLElement, plan: Plan, top: HTMLElemen
       h("div", { class: "j-bar", role: "img", "aria-label": `${pace.written} of ${total} days written` }, h("span", { style: `width:${(100 * pace.written) / total}%` })),
       h("p", { class: "j-count" }, `${pace.written} of ${total} days written`),
       pace.next ? h("a", { class: "button primary j-go", href: `#/day/${pace.next}`, onclick: (e: MouseEvent) => open(e, pace.next!) }, `${st[pace.next - 1].share ? "Continue" : "Begin"} Day ${pace.next}`) : null,
+      h("a", { class: "j-dates", href: "#/challenge" }, "Change my dates"),
       fix.length ? h("button", { class: "j-fix", type: "button", onclick: () => { const d = fix[k++ % fix.length]; center(d, true); nudge(cells[d - 1]); } },
         h("span", { class: "j-fix-ic", html: WARN }), fix.length === 1 ? `Day ${fix[0]} has a mistake to fix` : `${fix.length} days have a mistake to fix`) : null].filter((x) => !!x));
   }

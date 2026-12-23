@@ -1,12 +1,13 @@
 // Quiet Time study assistant.
-// The browser sends one message plus where Caleb is reading; this function (running as him, so RLS applies)
-// gathers his notes, memories, reminders and the current chapter, talks to Claude with tools, and streams
+// The browser sends one message plus where the person is reading; this function (running as them, so RLS applies)
+// gathers their notes, memories, reminders and the current chapter, talks to Claude with tools, and streams
 // the answer back as server-sent events. The Anthropic key lives only in the ANTHROPIC_API_KEY secret.
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { BOOK_NAMES, parseRefs, formatRange, formatId, splitId, vid, lastVerse, overlaps, type Ref } from "./books.ts";
 
 const MODEL = Deno.env.get("ASSISTANT_MODEL") ?? "claude-sonnet-5-5";
-const DAILY_USD = Number(Deno.env.get("ASSISTANT_DAILY_USD") ?? "3");
+const DAILY_USD = Number(Deno.env.get("ASSISTANT_DAILY_USD") ?? "3");   // each person, each day
+const TOTAL_USD = Number(Deno.env.get("ASSISTANT_TOTAL_USD") ?? "15");  // everyone together, each day (the admin is exempt)
 // USD per million tokens: input, output, cache read, cache write (5 min).
 const PRICES: Record<string, number[]> = {
   "claude-sonnet-5-5": [2, 10, 0.2, 2.5],
@@ -30,14 +31,19 @@ interface Ctx {
   notebook?: { title?: string; speaker?: string; refs?: string; before?: string };
 }
 const QUICK_TOOLS = new Set(["read_passage", "search_notes", "get_commentary"]);
-const QUICK_RULES = `## Quick question (asked from his notebook while he writes)
-Answer in as few words as will do: usually one or two sentences, at most a short list. No preamble, no follow-up offers, no headings. Your answer may be pasted straight into his notes, so write it as a clean note.
-- If he gives the first words of a verse or a paraphrase, identify the passage: give the reference, then the NIV 1984 text, which you must take from read_passage (never from memory). Example shape: "Romans 8:28 — And we know that in all things…"
-- If you aren't sure which passage he means, give the most likely one or two references briefly.`;
+const QUICK_RULES = `## Quick question (asked from their notebook while they write)
+Answer in as few words as will do: usually one or two sentences, at most a short list. No preamble, no follow-up offers, no headings. Your answer may be pasted straight into their notes, so write it as a clean note.
+- If they give the first words of a verse or a paraphrase, identify the passage: give the reference, then the NIV 1984 text, which you must take from read_passage (never from memory). Example shape: "Romans 8:28 — And we know that in all things…"
+- If you aren't sure which passage they mean, give the most likely one or two references briefly.`;
 
 const refsText = (refs: Ref[]) => refs.map((r) => formatRange(r.s, r.e)).join("; ");
 const chapterRange = (id: number): Ref => { const { b, c } = splitId(id); return { s: vid(b, c, 1), e: vid(b, c, lastVerse(b, c)) }; };
 const short = (id: string) => id.slice(0, 8);
+/** null while there's budget left, otherwise what to tell the person. */
+async function overBudget(sb: SupabaseClient): Promise<string | null> {
+  const { data } = await sb.rpc("ai_budget", { p_user: DAILY_USD, p_total: TOTAL_USD });
+  return data === "ok" ? null : data === "total" ? "The assistant has reached its limit for today. It’s back at midnight, Pacific time." : `Today's assistant budget ($${DAILY_USD.toFixed(2)}) is used up. It resets at midnight, Pacific time.`;
+}
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
 
 // ---------- commentary (bible.helloao.org: public-domain and CC BY-SA commentaries) ----------
@@ -83,10 +89,12 @@ async function commentaryFor(ref: Ref, source?: string): Promise<string> {
 
 // ---------- context ----------
 async function gather(sb: SupabaseClient, ctx: Ctx) {
-  const [notesR, memR, remR] = await Promise.all([
+  const [notesR, memR, remR, meR, chR] = await Promise.all([
     sb.from("notes").select("id,title,body,refs,tags,updated_at").is("deleted_at", null).order("updated_at", { ascending: false }).limit(3000),
     sb.from("ai_memories").select("id,body,created_at").order("created_at").limit(300),
     sb.from("ai_reminders").select("id,start_id,end_id,body,made_at_id,created_at").is("done_at", null).order("start_id").limit(300),
+    sb.from("profiles").select("name").maybeSingle(),
+    sb.from("challenges").select("start_date,end_date").maybeSingle(),
   ]);
   const notes = (notesR.data ?? []) as Note[];
   let chapter = "";
@@ -95,7 +103,7 @@ async function gather(sb: SupabaseClient, ctx: Ctx) {
     const { data } = await sb.from("bible_verses").select("id,text").gte("id", r.s).lte("id", r.e).order("id");
     if (data?.length) chapter = data.map((v: any) => `${v.id % 1000} ${v.text.replace(/--/g, "—")}`).join("\n");
   }
-  return { notes, memories: memR.data ?? [], reminders: remR.data ?? [], chapter };
+  return { name: String((meR.data as any)?.name ?? "the reader").replace(/[\n\r`]/g, " ").slice(0, 80), challenge: chR.data as { start_date: string; end_date: string } | null, notes, memories: memR.data ?? [], reminders: remR.data ?? [], chapter };
 }
 
 function systemBlocks(g: Awaited<ReturnType<typeof gather>>, ctx: Ctx) {
@@ -107,34 +115,34 @@ function systemBlocks(g: Awaited<ReturnType<typeof gather>>, ctx: Ctx) {
     if (size + line.length > 70000) { index.push(`- …and ${g.notes.length - index.length} more (use search_notes).`); break; }
     index.push(line); size += line.length;
   }
-  const stable = `You are the study companion inside Quiet Time, Caleb's private web app. Over one year (from November 25, 2026) he is typing out the entire NIV 1984 Bible by hand, slowly and prayerfully — inspired by Deuteronomy 17:18–20 — while keeping study notes and writing sermons. He has read the Bible through many times and wants depth: connections between the Testaments, the original languages, historical setting, and how passages illuminate each other.
+  const stable = `You are the study companion inside Quiet Time, an app for reading and studying the Bible. You are helping ${g.name}, who reads the NIV 1984 here and keeps study notes and lessons.${g.challenge ? ` From ${g.challenge.start_date} to ${g.challenge.end_date} ${g.name} is also typing out the entire Bible by hand, slowly and prayerfully, inspired by Deuteronomy 17:18–20.` : ""} Offer depth: connections between the Testaments, the original languages, historical setting, and how passages illuminate each other. Speak to ${g.name} as "you".
 
 How to help:
 - Be a thoughtful, warm, concise study partner. Answer directly; short paragraphs; lists only when they truly help. Cite references precisely (e.g. "Luke 1:31").
 - Quote the NIV 1984 only from text you were given (the current chapter below, or read_passage). Never invent or paraphrase-as-quote Scripture.
-- Keep three things distinct: what the text says, what commentators say (name them — use get_commentary when commentary would help or he asks), and your own suggestions. On disputed questions, present the main views fairly rather than settling them for him.
-- Use his notes: they are his own developing commentary. When relevant, mention them by title and reference. Use search_notes for anything not in the index.
-- When he asks to be reminded about something when he reaches a passage ("remind me when I'm in Luke 1…"), call set_reminder with that passage and a self-contained reminder that says where it came from and what to explore. Then confirm in one sentence.
-- When he asks you to remember something (a preference, an insight, a plan), call remember. Use forget when he asks you to drop something.
-- When he asks to save something as a note, call save_note with clear references and tags.
+- Keep three things distinct: what the text says, what commentators say (name them — use get_commentary when commentary would help or they ask), and your own suggestions. On disputed questions, present the main views fairly rather than settling them for them.
+- Use their notes, which are their own developing commentary. When relevant, mention them by title and reference. Use search_notes for anything not in the index.
+- When they ask to be reminded about something when they reach a passage ("remind me when I'm in Luke 1…"), call set_reminder with that passage and a self-contained reminder that says where it came from and what to explore. Then confirm in one sentence.
+- When they ask you to remember something (a preference, an insight, a plan), call remember. Use forget when they ask you to drop something.
+- When they ask to save something as a note, call save_note with clear references and tags.
 - Don't moralize or pad. Don't claim certainty you don't have. If you don't know, say so.
 
-## What he has asked you to remember
+## What they have asked you to remember
 ${g.memories.length ? g.memories.map((m: any) => `- [memory ${short(m.id)}] ${m.body}`).join("\n") : "(nothing yet)"}
 
-## His notes (index, oldest reference first)
+## Their notes (index, oldest reference first)
 ${index.length ? index.join("\n") : "(no notes yet)"}`;
 
   const nearby = here ? g.notes.filter((n) => n.refs.some((r) => overlaps(r, here))).slice(0, 12) : [];
   const passages = (ctx.passages ?? []).map((p) => formatRange(p.s, p.e)).join("; ");
   const dynamic = `## Right now (${today()})
-${ctx.verse_id ? `He is at ${formatId(ctx.verse_id)}${ctx.day ? `, on day ${ctx.day} of his plan` : ""}${passages ? ` (today's reading: ${passages})` : ""}.` : `He is on the ${ctx.page ?? "home"} page, not in a passage.`}
+${ctx.verse_id ? `They are at ${formatId(ctx.verse_id)}${ctx.day ? `, on day ${ctx.day} of their challenge` : ""}${passages ? ` (today's reading: ${passages})` : ""}.` : `They are on the ${ctx.page ?? "home"} page, not in a passage.`}
 
 ## Pending reminders
 ${g.reminders.length ? g.reminders.map((r: any) => `- [reminder ${short(r.id)}] at ${formatRange(r.start_id, r.end_id)}: ${r.body}`).join("\n") : "(none)"}
-${nearby.length ? `\n## His notes on this chapter (full text)\n${nearby.map((n) => `### ${n.title || "Untitled"} (${refsText(n.refs)}) [note ${short(n.id)}]\n${n.body.slice(0, 3000)}`).join("\n\n")}` : ""}
-${g.chapter ? `\n## The chapter he is in (NIV 1984)\n${g.chapter}` : ""}
-${ctx.notebook ? `\n## The notebook page he is writing\nTitle: ${ctx.notebook.title || "(untitled)"}${ctx.notebook.speaker ? `\nSpeaker: ${ctx.notebook.speaker}` : ""}${ctx.notebook.refs ? `\nScripture: ${ctx.notebook.refs}` : ""}\nText just before his cursor:\n${(ctx.notebook.before ?? "").slice(-1500)}` : ""}`;
+${nearby.length ? `\n## Their notes on this chapter (full text)\n${nearby.map((n) => `### ${n.title || "Untitled"} (${refsText(n.refs)}) [note ${short(n.id)}]\n${n.body.slice(0, 3000)}`).join("\n\n")}` : ""}
+${g.chapter ? `\n## The chapter they are in (NIV 1984)\n${g.chapter}` : ""}
+${ctx.notebook ? `\n## The notebook page they are writing\nTitle: ${ctx.notebook.title || "(untitled)"}${ctx.notebook.speaker ? `\nSpeaker: ${ctx.notebook.speaker}` : ""}${ctx.notebook.refs ? `\nScripture: ${ctx.notebook.refs}` : ""}\nText just before their cursor:\n${(ctx.notebook.before ?? "").slice(-1500)}` : ""}`;
   return [
     { type: "text", text: stable, cache_control: { type: "ephemeral" } },
     { type: "text", text: dynamic },
@@ -142,19 +150,19 @@ ${ctx.notebook ? `\n## The notebook page he is writing\nTitle: ${ctx.notebook.ti
 }
 
 const TOOLS = [
-  { name: "search_notes", description: "Search Caleb's study notes by words, Scripture reference and/or tag. Returns full note text.",
+  { name: "search_notes", description: "Search the person's study notes by words, Scripture reference and/or tag. Returns full note text.",
     input_schema: { type: "object", properties: { query: { type: "string" }, reference: { type: "string", description: "e.g. 'Isaiah 7' or 'John 1:1-14'" }, tag: { type: "string" } } } },
   { name: "read_passage", description: "Read NIV 1984 text for a reference (up to about three chapters).",
     input_schema: { type: "object", properties: { reference: { type: "string" } }, required: ["reference"] } },
   { name: "get_commentary", description: "Classic commentary on a passage (e.g. Matthew Henry, Jamieson-Fausset-Brown, Adam Clarke, John Gill, Keil & Delitzsch, Tyndale Open Study Notes). Omit source for the two best available.",
     input_schema: { type: "object", properties: { reference: { type: "string" }, source: { type: "string", description: "commentary id, e.g. 'matthew-henry'" } }, required: ["reference"] } },
-  { name: "set_reminder", description: "Remind Caleb about something the next time he is studying a passage. The reminder appears when he reaches it.",
-    input_schema: { type: "object", properties: { reference: { type: "string", description: "Where to remind him, e.g. 'Luke 1' or 'Luke 1:26-38'" }, reminder: { type: "string", description: "Self-contained: what to explore and where the idea came from." } }, required: ["reference", "reminder"] } },
+  { name: "set_reminder", description: "Remind the person about something the next time they are studying a passage. The reminder appears when they reach it.",
+    input_schema: { type: "object", properties: { reference: { type: "string", description: "Where to remind them, e.g. 'Luke 1' or 'Luke 1:26-38'" }, reminder: { type: "string", description: "Self-contained: what to explore and where the idea came from." } }, required: ["reference", "reminder"] } },
   { name: "list_reminders", description: "List pending reminders.", input_schema: { type: "object", properties: {} } },
   { name: "complete_reminder", description: "Mark a reminder done or cancel it.", input_schema: { type: "object", properties: { id: { type: "string", description: "reminder id (first 8 characters are enough)" } }, required: ["id"] } },
-  { name: "remember", description: "Save something Caleb wants you to remember across conversations.", input_schema: { type: "object", properties: { text: { type: "string" } }, required: ["text"] } },
+  { name: "remember", description: "Save something the person wants you to remember across conversations.", input_schema: { type: "object", properties: { text: { type: "string" } }, required: ["text"] } },
   { name: "forget", description: "Delete a saved memory.", input_schema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] } },
-  { name: "save_note", description: "Save a new study note in Caleb's notes (only when he asks).",
+  { name: "save_note", description: "Save a new study note in the person's notes (only when they ask).",
     input_schema: { type: "object", properties: { title: { type: "string" }, body: { type: "string" }, references: { type: "string", description: "e.g. 'Isaiah 7:14; Luke 1:31'" }, tags: { type: "array", items: { type: "string" } } }, required: ["title", "body"] } },
 ];
 const TOOL_LABEL: Record<string, string> = {
@@ -205,7 +213,7 @@ async function runTool(sb: SupabaseClient, g: Awaited<ReturnType<typeof gather>>
     }
     case "set_reminder": {
       const refs = parseRefs(String(input.reference ?? ""));
-      if (!refs) return `Couldn't read the reference "${input.reference}". Ask Caleb which passage he means.`;
+      if (!refs) return `Couldn't read the reference "${input.reference}". Ask which passage they mean.`;
       const r = { s: Math.min(...refs.map((x) => x.s)), e: Math.max(...refs.map((x) => x.e)) };
       const { error } = await sb.from("ai_reminders").insert({ start_id: r.s, end_id: r.e, body: String(input.reminder), made_at_id: ctx.verse_id ?? null });
       if (error) return `Couldn't save the reminder: ${error.message}`;
@@ -266,14 +274,13 @@ async function* sseEvents(res: Response) {
 const TAG_MODEL = Deno.env.get("ASSISTANT_TAG_MODEL") ?? "claude-haiku-5-5";
 async function tagsFor(sb: SupabaseClient, key: string, page: string) {
   if (!page) return json({ error: "Bad request" }, 400);
-  const { data: usage } = await sb.from("ai_usage").select("usd").eq("day", today()).maybeSingle();
-  if (usage && Number(usage.usd) >= DAILY_USD) return json({ error: "Daily budget used." }, 429);
+  if (await overBudget(sb)) return json({ error: "Daily budget used." }, 429);
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({
       model: TAG_MODEL, max_tokens: 200,
-      system: "You tag a Christian's sermon-notes page so he can find it later. Reply with ONLY a JSON array of 3 to 8 short lowercase tags " +
+      system: "You tag a Christian's sermon-notes page so they can find it later. Reply with ONLY a JSON array of 3 to 8 short lowercase tags " +
         "(1-3 words each), most useful first: the main themes and doctrines, key people, and the Bible books most discussed. " +
         "No generic tags like \"sermon\", \"notes\", \"church\" or \"bible\".",
       messages: [{ role: "user", content: page.slice(0, 8000) }],
@@ -297,8 +304,8 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
   const auth = req.headers.get("Authorization") ?? "";
   const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
-  const { data: isOwner } = await sb.rpc("is_owner");
-  if (!isOwner) return json({ error: "Not authorized." }, 403);
+  const { data: isMember } = await sb.rpc("is_owner"); // true for anyone with a profile
+  if (!isMember) return json({ error: "Not authorized." }, 403);
   const key = Deno.env.get("ANTHROPIC_API_KEY");
   if (!key) return json({ error: "The assistant isn't set up yet: add ANTHROPIC_API_KEY to the Supabase Edge Function secrets." }, 503);
 
@@ -312,8 +319,8 @@ Deno.serve(async (req) => {
   const quick = body.mode === "quick";
   if ((!quick && !/^[0-9a-f-]{36}$/.test(thread)) || !message) return json({ error: "Bad request" }, 400);
 
-  const { data: usage } = await sb.from("ai_usage").select("usd").eq("day", today()).maybeSingle();
-  if (usage && Number(usage.usd) >= DAILY_USD) return json({ error: `Today's assistant budget ($${DAILY_USD.toFixed(2)}) is used up. It resets at midnight.` }, 429);
+  const over = await overBudget(sb);
+  if (over) return json({ error: over }, 429);
 
   const [g, hist] = await Promise.all([
     gather(sb, ctx),

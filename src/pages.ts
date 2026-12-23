@@ -1,10 +1,11 @@
 import { sb } from "./supabase";
-import { allDocs, newDoc, getTx, todayDay, flush, saveTx, saveDoc, type Plan, type DocRec, type TxRec } from "./store";
+import { allDocs, newDoc, getTx, todayDay, flush, saveTx, saveDoc, loadProfile, saveProfile, leaveChallenge, type Plan, type DocRec, type TxRec } from "./store";
 import * as idb from "./idb";
 import { verseIdsInRange, parseRefs, BOOK_NAMES, splitId, formatRange } from "./books";
-import { h, fmtDate, addDays } from "./ui";
+import { h, fmtDate, addDays, ask } from "./ui";
 import { isDesktop, saveText } from "./desktop";
-import { shell, securityCard } from "./home";
+import { shell } from "./home";
+import { securityCard, birthdayField, ageOn, MIN_AGE } from "./auth";
 import SEGMENTS from "./data/segments.json";
 import { importLayout, loadLayout } from "./layout";
 import { moveSermonsToNotebook } from "./lessons";
@@ -86,7 +87,7 @@ async function download(name: string, text: string, type: string): Promise<boole
   return true;
 }
 
-export function settingsPage(root: HTMLElement) {
+export function settingsPage(root: HTMLElement, plan: Plan | null) {
   const status = h("p", { class: "muted", role: "status" });
   const stamp = () => new Date().toISOString().slice(0, 10);
 
@@ -180,7 +181,9 @@ export function settingsPage(root: HTMLElement) {
     layoutMsg.textContent = on ? "On. The NIV’s paragraphs, poetry lines and section titles show wherever you read."
       : "Add the paragraphs file once and the NIV’s paragraphs and section titles appear on all your devices.";
   };
-  loadLayout().then(paintLayout);
+  // Only whoever runs the app adds the file; everyone else simply has it.
+  layoutCard.hidden = true;
+  loadLayout().then((on) => { paintLayout(on); if (!on) sb.rpc("is_admin").then(({ data }) => { layoutCard.hidden = !data; }); });
   layoutFile.addEventListener("change", async () => {
     const f = layoutFile.files?.[0];
     if (!f) return;
@@ -189,7 +192,36 @@ export function settingsPage(root: HTMLElement) {
     catch (e: any) { layoutMsg.textContent = e?.message ?? "That file couldn’t be added."; layoutFile.value = ""; }
   });
 
+  // ---------- who this is ----------
+  const nameIn = h("input", { type: "text", autocomplete: "name", maxlength: "80", "aria-label": "Name", required: true }) as HTMLInputElement;
+  const whoMsg = h("p", { class: "small", role: "status" }), whoMail = h("p", { class: "small muted" });
+  const bdaySlot = h("div", {});
+  let bday = birthdayField();
+  bdaySlot.append(bday.el);
+  loadProfile().then((p) => { if (!p) return; nameIn.value = p.name; bday = birthdayField(p.birthday); bdaySlot.replaceChildren(bday.el); });
+  sb.auth.getSession().then(({ data }) => { whoMail.textContent = data.session?.user.email ? `Logged in as ${data.session.user.email}` : ""; });
+  const profileCard = h("section", { class: "card" }, h("h3", {}, "Your profile"), whoMail,
+    h("form", { class: "who", novalidate: true, onsubmit: async (e: Event) => {
+      e.preventDefault();
+      const b = bday.value();
+      if (!nameIn.value.trim()) { whoMsg.textContent = "Please enter your name."; return; }
+      if (!b) { whoMsg.textContent = "That birthday doesn’t look right."; return; }
+      if (ageOn(b) < MIN_AGE) { whoMsg.textContent = `You need to be at least ${MIN_AGE} to use Quiet Time.`; return; }
+      try { await saveProfile({ name: nameIn.value.trim().replace(/\s+/g, " "), birthday: b }); whoMsg.textContent = "Saved."; }
+      catch { whoMsg.textContent = navigator.onLine ? "That couldn’t be saved. Try again." : "You seem to be offline. Connect and try again."; }
+    } }, h("label", {}, h("span", {}, "Name"), nameIn), h("div", {}, h("span", {}, "Birthday"), bdaySlot), h("button", { type: "submit" }, "Save")), whoMsg);
+
+  const chCard = h("section", { class: "card" }, h("h3", {}, "The Challenge"), ...(plan
+    ? [h("p", { class: "small" }, `Writing out the whole Bible, ${fmtDate(plan.start_date, { month: "long", day: "numeric", year: "numeric" })} to ${fmtDate(plan.end_date, { month: "long", day: "numeric", year: "numeric" })}.`),
+      h("div", { class: "row" }, h("a", { class: "button", href: "#/challenge" }, "Change my dates"),
+        h("button", { onclick: async () => {
+          if (!(await ask("Leave the Challenge? Everything you’ve written is kept, and you can take it up again whenever you like.", { ok: "Leave the Challenge", danger: true }))) return;
+          try { await leaveChallenge(); } catch { status.textContent = "That couldn’t be changed. Check your connection and try again."; }
+        } }, "Leave the Challenge"))]
+    : [h("p", { class: "small" }, "Write out the whole Bible, at your own pace."), h("div", { class: "row" }, h("a", { class: "button", href: "#/challenge" }, "See the Challenge"))]));
+
   shell(root, "Settings",
+    profileCard, chCard,
     h("section", { class: "card" }, h("h3", {}, "Export"),
       h("p", { class: "small" }, "Download everything you have written: your transcription in canonical order, sticky notes and notebook pages. Keep a copy somewhere other than this app."),
       h("div", { class: "row" }, h("button", { class: "primary", onclick: exportJson }, "Full backup (JSON)"), h("button", { onclick: exportMd }, "Readable copy (Markdown)"))),

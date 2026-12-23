@@ -92,7 +92,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 .pill-nav .sync { margin-left: .3rem; }
 .pill-nav a { white-space: nowrap; }
 @media (min-width: 641px) and (max-width: 1120px) { .topbar { gap: .6rem; } .topbar .links { gap: 0; } .topbar .links a { font-size: 13px; padding: .4rem .42rem; } }
-@media (min-width: 641px) and (max-width: 900px) { .topbar .wordmark span { display: none; } .topbar { flex-wrap: nowrap; } .topbar .links { order: 0; flex-basis: auto; } .topbar .links a { font-size: 12.5px; padding: .4rem .42rem; } .topbar .sync { font-size: 0; gap: 0; padding: .4rem; } }
+@media (min-width: 641px) and (max-width: 900px) { .topbar .wordmark span { display: none; } .topbar { flex-wrap: nowrap; } .topbar .links { order: 0; flex-basis: auto; } .topbar .links a { font-size: 12.5px; padding: .4rem .36rem; } .topbar .sync { font-size: 0; gap: 0; padding: .4rem; } }
 @media (max-width: 1000px) { .pill-nav { gap: 0; padding-left: 5px; } .pill-nav a { font-size: 12.5px; padding: .45rem .5rem; } }
 @media (max-width: 900px) { .stage-nav .wordmark span { display: none; } .pill-nav a { font-size: 12px; padding: .45rem .38rem; } .pill-nav .sync { font-size: 0; gap: 0; padding: .4rem; margin-left: .15rem; } }
 .pill-nav button.icon-btn { color: #fff; }
@@ -123,9 +123,12 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 .big-num small { font-size: .45em; color: var(--muted); margin-left: .1em; }
 .tile-title { font: 400 2rem/1.05 var(--display); margin: .2rem 0 .5rem; }
 
+.tiles.two { grid-template-columns: 1.6fr 1fr; }
+
 /* rhythm */
 .section-head { margin: 34px 22px 12px; } .section-head .eyebrow { margin: 0; }
 .rhythm { display: grid; grid-template-columns: 1fr 1.15fr 1.15fr 1.15fr; gap: 14px; margin: 0 14px; }
+.rhythm.three { grid-template-columns: 1fr 1.2fr 1.2fr; }
 .streak .big-num small { font-size: .32em; letter-spacing: 0; color: var(--muted); }
 .streak-dots { display: grid; grid-template-columns: repeat(14, 1fr); gap: 5px; margin: 1rem 0 .7rem; max-width: 220px; }
 .streak-dots span { aspect-ratio: 1; border-radius: 50%; background: var(--line); }
@@ -150,7 +153,6 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 
 /* login */
 .stage-login { min-height: calc(100svh - 28px); }
-.stage-login .display { font-size: clamp(54px, 6.2vw, 100px); }
 @media (min-width: 1001px) { .display .line { white-space: nowrap; } }
 .login-card { width: 380px; flex: none; border-radius: 26px; padding: 1.6rem 1.6rem 1.2rem; background: rgba(12,16,34,.38); }
 .login-card form { display: grid; gap: .85rem; }
@@ -290,7 +292,7 @@ pre { white-space: pre-wrap; }
   .stage-bottom { flex-direction: column; align-items: stretch; }
   .season { width: auto; max-width: 30rem; }
   .login-card { width: 100%; max-width: 440px; }
-  .tiles, .rhythm { grid-template-columns: 1fr 1fr; } .tiles > :nth-child(2) { grid-column: 1 / -1; order: -1; }
+  .tiles, .rhythm, .tiles.two, .rhythm.three { grid-template-columns: 1fr 1fr; } .tiles > :nth-child(2) { grid-column: 1 / -1; order: -1; }
   .split { grid-template-columns: 1fr; }
   .filters { grid-template-columns: 1fr 1fr; }
 }
@@ -300,7 +302,7 @@ pre { white-space: pre-wrap; }
   .pill-nav a { display: none; }
   .display { font-size: clamp(44px, 12vw, 64px); }
   .lede { margin-top: 1rem; }
-  .tiles, .rhythm { margin: 0 8px; grid-template-columns: 1fr; }
+  .tiles, .rhythm, .tiles.two, .rhythm.three { margin: 0 8px; grid-template-columns: 1fr; }
   .section-head { margin: 28px 16px 10px; }
   .topbar { gap: .6rem; padding: .55rem .8rem; flex-wrap: wrap; }
   .topbar .links { order: 3; flex-basis: 100%; overflow-x: auto; }
@@ -338,3 +340,4 @@ html:has(#app.fill-root), html:has(#app.fill-root) body { height: 100%; overflow
 .qt-dialog-actions { display: flex; justify-content: flex-end; gap: .5rem; }
 .qt-dialog-actions button { min-width: 5.5rem; }
 button.primary.danger-fill { background: var(--err); border-color: var(--err); color: #fff; }
+.who { display: flex; flex-wrap: wrap; gap: .8rem 1rem; align-items: flex-end; } .who > label, .who > div { display: grid; gap: .3rem; font-size: 13px; color: var(--ink-2); flex: 1 1 14rem; } .who > div { flex-basis: 20rem; }
