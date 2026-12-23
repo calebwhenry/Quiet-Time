@@ -68,7 +68,7 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
   const progressEl = h("span", { class: "day-progress" });
   const header = h("header", { class: "topbar ws-top" },
     wordmark("#/"),
-    h("a", { href: "#/write", class: "ghost small all-days", title: "All 365 days" }, h("span", { html: DAYS_ICON }), h("span", { class: "all-days-l" }, "All days")),
+    h("a", { href: "#/write", class: "ghost small all-days", title: "All your days" }, h("span", { html: DAYS_ICON }), h("span", { class: "all-days-l" }, "All days")),
     h("div", { class: "day-title" },
       h("strong", {}, `Day ${day}`), h("span", { class: "muted small" }, ` · ${fmtDate(date)}`),
       h("div", { class: "muted small" }, passages.map((p) => p.label.replace(/(\d)-(\d)/g, "$1\u2013$2")).join(" · "))),

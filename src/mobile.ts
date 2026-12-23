@@ -1,5 +1,6 @@
 // The phone layout: a tab bar along the bottom (Today, Bible, Notebook, Notes, More) and a "More" sheet for
 // the rest. Phones are for reading, listening and notes; typing out Scripture stays on the iPad and Mac.
+import { hasChallenge } from "./store";
 import { h, syncBadge } from "./ui";
 
 /** Phones, upright or on their side (a phone held sideways is short rather than narrow). */
@@ -53,11 +54,12 @@ export function mountMobileNav() {
   const sheet = h("div", { class: "sheet", role: "dialog", "aria-modal": "true", "aria-label": "More" },
     h("div", { class: "sheet-grab", "aria-hidden": "true" }),
     h("div", { class: "sheet-items" },
-      item("#/write", "days", "The 365 days", "Your progress and projected finish"),
+      item("#/write", "days", "Transcribe", "Your days and projected finish"),
+      item("#/challenge", "days", "Challenges", "Take one on, or see how it’s going"),
       item("#/map", "map", "Map", "Places and journeys of the Bible"),
       item("#/people", "people", "Genealogical Record", "Explore people and their families"),
-      item("#/plan", "plan", "Reading plan", "The whole year, day by day"),
-      item("#/settings", "settings", "Settings", "Backups, export and security")),
+      item("#/plan", "plan", "Reading plan", "Every day of writing out the Bible"),
+      item("#/settings", "settings", "Settings", "Profile, backups and security")),
     h("div", { class: "sheet-foot" }, themes, syncSlot));
   const scrim = h("div", { class: "sheet-scrim", onclick: () => closeSheet() });
   const layer = h("div", { class: "sheet-layer", hidden: true }, scrim, sheet);
@@ -75,6 +77,7 @@ export function mountMobileNav() {
   let closeT = 0;
   function openSheet() {
     clearTimeout(closeT);
+    for (const [href, on] of [["#/write", true], ["#/plan", true]] as const) sheet.querySelector<HTMLElement>(`[href="${href}"]`)!.hidden = hasChallenge() !== on;
     syncSlot.replaceChildren(syncBadge());
     paintTheme();
     layer.hidden = false;

@@ -1,0 +1,27 @@
+/* Challenges (challenges.ts): four cards, each plain about whether it's active */
+.cxs { max-width: 80rem; margin: 0 auto; padding: clamp(1.6rem, 5vh, 3.6rem) clamp(1.2rem, 4vw, 3.5rem) 5rem; }
+.cxs-top { margin-bottom: 2rem; } .cxs-top .page-title { margin: 0 0 .5rem; } .cxs-top p { margin: 0; font: 1.12rem/1.5 var(--serif); color: var(--ink-2); }
+.cx-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.1rem; }
+.cx { position: relative; display: flex; flex-direction: column; align-items: flex-start; min-height: 23rem; padding: 1.6rem 1.7rem 1.7rem; border-radius: 26px; background: var(--panel); border: 1px solid var(--line); }
+.cx h2 { font: 400 clamp(1.8rem, 2.6vw, 2.4rem)/1.05 var(--display); letter-spacing: -.015em; margin: 0 0 .45rem; }
+.cx-about { margin: 0; font-size: 15px; line-height: 1.55; color: var(--ink-2); max-width: 30rem; text-wrap: pretty; }
+.cx-go { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: auto; padding-top: 1.3rem; }
+
+.cx-status { display: inline-flex; align-items: center; gap: .35rem; margin: 0; padding: .38rem .75rem; border-radius: 99px; font: 500 12.5px/1 var(--sans); color: var(--muted); border: 1px solid var(--line); }
+.cx-status span { display: inline-flex; }
+.is-active .cx-status { background: var(--olive); border-color: var(--olive); color: var(--olive-ink); }
+.is-active { border-color: color-mix(in srgb, var(--olive) 70%, var(--line)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--olive) 70%, var(--line)), 0 18px 44px color-mix(in srgb, var(--olive) 13%, transparent); }
+.is-soon { background: transparent; border-style: dashed; } .is-soon .cx-status { border-color: transparent; padding-left: 0; }
+.is-soon h2 { color: var(--ink-2); } .is-soon .cx-art { opacity: .55; }
+
+.cx-art { flex: 1; width: 100%; min-height: 8.5rem; display: flex; align-items: center; padding: 1rem 0; color: var(--accent); }
+.cx-word { font-size: clamp(4.2rem, 8vw, 6.6rem); line-height: 1.25; } .cx-word[lang="grc"] { font-family: "Gentium Plus", "Times New Roman", serif; } .cx-word[lang="hbo"] { font-family: "Noto Serif Hebrew Variable", "Times New Roman", serif; justify-content: flex-end; }
+.cx-lines { flex-direction: column; align-items: flex-start; justify-content: center; gap: 11px; } .cx-lines i { display: block; width: calc(var(--w) * .62); height: 5px; border-radius: 5px; background: currentColor; opacity: .75; animation: cx-write .7s var(--ease) both; animation-delay: calc(var(--i) * .16s); }
+@keyframes cx-write { from { width: 0; } }
+.cx-heart { flex-wrap: wrap; align-content: center; font: italic 400 clamp(2.1rem, 3.6vw, 3.1rem)/1.15 var(--display); } .cx-heart span { white-space: pre; opacity: calc(1 - var(--i) * .2); }
+.cx-bar { width: 100%; height: 4px; border-radius: 4px; background: var(--line); margin: 1.2rem 0 .55rem; overflow: hidden; } .cx-bar span { display: block; height: 100%; border-radius: inherit; background: var(--olive); transition: width .8s var(--ease); }
+.cx-where { margin: 0; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+@media (max-width: 1290px) { .topbar .links a[href="#/plan"], .pill-nav a[href="#/plan"] { display: none; } } /* still linked from Transcribe and home */
+@media (max-width: 760px) { .cx-grid { grid-template-columns: 1fr; } .cx { min-height: 0; } .cx-art { min-height: 6.5rem; } }
+@media (max-width: 640px) { .cxs { padding: 1.4rem 1rem 2.5rem; } .cx { padding: 1.3rem 1.25rem 1.35rem; border-radius: 22px; } }
+@media (min-width: 641px) and (max-width: 900px) { .topbar { padding-left: .8rem; padding-right: .6rem; gap: .3rem; } .topbar .links { gap: 0; } .topbar .links a { font-size: 12px; padding: .4rem .3rem; } }

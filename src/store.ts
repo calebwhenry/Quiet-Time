@@ -5,6 +5,7 @@
  * retried on the next flush, on reconnect and on visibility changes.
  */
 import * as idb from "./idb";
+import { divide } from "./retime";
 import { sb } from "./supabase";
 
 export type TxStatus = "draft" | "complete" | "unverified";
@@ -124,7 +125,8 @@ export async function pullAllTx(): Promise<number> {
     if (rows.length < 1000) break;
   }
   // Look back a few minutes next time: a save already on its way can carry a slightly earlier time.
-  if (maxTs !== since) await idb.put("kv", new Date(new Date(maxTs).getTime() - 300_000).toISOString(), "pulled:tx");
+  const seen = Date.parse(maxTs);
+  if (maxTs !== since && seen) await idb.put("kv", new Date(seen - 300_000).toISOString(), "pulled:tx");
   return changed;
 }
 
@@ -356,9 +358,86 @@ export async function getVersesByIds(ids: number[]): Promise<Map<number, Verse>>
   return out;
 }
 
-export async function loadPlan(refresh = false): Promise<Plan | null> {
+// ---------- Who is here, and whether they're writing out the Bible (one of the challenges, challenges.ts) ----------
+export interface Profile { name: string; birthday: string | null; created_at?: string }
+export interface Challenge { start_date: string; end_date: string }
+let accepted = false;
+/** Known as soon as loadPlan has run: decides whether Transcribe is offered at all. */
+export const hasChallenge = () => accepted;
+export const lengthOf = (c: Challenge) => Math.round((Date.parse(c.end_date) - Date.parse(c.start_date)) / 86400000) + 1;
+
+export async function loadProfile(refresh = false): Promise<Profile | null> {
+  const cached = await idb.get<Profile>("kv", "profile");
+  if (cached && !refresh) { loadProfile(true).catch(() => {}); return cached; }
+  try {
+    const { data, error } = await sb.from("profiles").select("name,birthday,created_at").maybeSingle();
+    if (error || !data) return cached ?? null;
+    await idb.put("kv", data, "profile");
+    return data as Profile;
+  } catch { return cached ?? null; }
+}
+export async function saveProfile(p: { name: string; birthday: string | null }) {
+  const { data: s } = await sb.auth.getSession();
+  if (!s.session) throw new Error("Log in again to change your profile.");
+  const { error } = await sb.from("profiles").update({ ...p, updated_at: new Date().toISOString() }).eq("user_id", s.session.user.id);
+  if (error) throw error;
+  await idb.put("kv", { ...((await idb.get<Profile>("kv", "profile")) ?? {}), ...p }, "profile");
+}
+
+/** null: not taken. Kept on the device so the app opens the same way offline. */
+async function loadChallenge(): Promise<Challenge | null> {
+  const cached = await idb.get<{ c: Challenge | null }>("kv", "challenge");
+  const fresh = (async () => {
+    const { data, error } = await sb.from("challenges").select("start_date,end_date").eq("kind", "transcribe").maybeSingle();
+    if (error) throw error;
+    const c = (data as Challenge | null) ?? null;
+    await idb.put("kv", { c }, "challenge");
+    return c;
+  })();
+  if (cached) {
+    // Taken, changed or left on another device: say so once it's known.
+    fresh.then((c) => { if (JSON.stringify(c) !== JSON.stringify(cached.c)) window.dispatchEvent(new CustomEvent("qt-challenge")); }).catch(() => {});
+    return cached.c;
+  }
+  try { return await fresh; } catch {
+    // Offline on a device that was already writing before challenges had a record of their own.
+    const old = await idb.get<Plan>("kv", "plan");
+    return old ? { start_date: old.start_date, end_date: old.end_date } : null;
+  }
+}
+export async function saveChallenge(c: Challenge) {
+  const { data: s } = await sb.auth.getSession();
+  if (!s.session) throw new Error("Log in again to begin.");
+  const { error } = await sb.from("challenges").upsert({ owner_id: s.session.user.id, kind: "transcribe", ...c, updated_at: new Date().toISOString() });
+  if (error) throw error;
+  await idb.put("kv", { c }, "challenge");
+  window.dispatchEvent(new CustomEvent("qt-challenge"));
+}
+/** What has been written stays; only the dates go. */
+export async function leaveChallenge() {
+  const { data: s } = await sb.auth.getSession();
+  const { error } = await sb.from("challenges").delete().eq("owner_id", s.session?.user.id ?? "").eq("kind", "transcribe");
+  if (error) throw error;
+  await idb.put("kv", { c: null }, "challenge");
+  window.dispatchEvent(new CustomEvent("qt-challenge"));
+}
+
+/** This person's days: the one-year plan as it was made, or the same order divided over the length they chose. */
+export async function loadPlan(): Promise<Plan | null> {
+  const c = await loadChallenge();
+  accepted = !!c;
+  if (!c) return null;
+  const n = lengthOf(c);
+  if (n === 365) {
+    const base = await loadYear();
+    if (base?.days.length === 365) return { ...base, ...c };
+  }
+  const { days, segments } = divide(n);
+  return { id: `challenge-${n}`, title: "Your challenge", ...c, days, meta: { segments } };
+}
+async function loadYear(refresh = false): Promise<Plan | null> {
   const cached = await idb.get<Plan>("kv", "plan");
-  if (cached && !refresh) { loadPlan(true).catch(() => {}); return cached; }
+  if (cached && !refresh) { loadYear(true).catch(() => {}); return cached; }
   try {
     const { data: plans, error } = await sb.from("reading_plans").select("*").order("created_at", { ascending: false }).limit(1);
     if (error || !plans?.length) return cached ?? null;
@@ -373,7 +452,8 @@ export async function loadPlan(refresh = false): Promise<Plan | null> {
     return plan;
   } catch { return cached ?? null; }
 }
-
+/** The day of the plan a verse falls on (1-based), or 0. */
+export const dayOfVerse = (plan: Plan, id: number) => plan.days.findIndex((ps) => ps.some((p) => id >= p.start_id && id <= p.end_id)) + 1;
 export function todayDay(plan: Plan): number {
   const start = new Date(plan.start_date + "T00:00:00");
   const now = new Date();

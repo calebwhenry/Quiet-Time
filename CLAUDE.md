@@ -1,5 +1,9 @@
 # Project brief — Scripture Transcription & Study
 
+> **Updated December 23, 2026 (owner's decision):** the app is no longer single-user. Anyone can create a profile and read the NIV here, and the owner chose this
+> after being asked to do so only if his permission covers the public. Transcribing is one of several opt-in Challenges (Learn Greek, Learn Hebrew and Memorize a chapter come later), with dates each person chooses. Where this brief says "private single-user", read
+> "private to each person". The rules about never committing Scripture text, secrets or anyone's writing are unchanged.
+
 ## 1. Purpose and guiding principles
 
 Build a private, cross-device Bible transcription and study application. The immediate goal is to personally type the entire NIV 1984 Bible in one year, starting November 25, 2026, and finishing November 24, 2027 (365 days inclusive).

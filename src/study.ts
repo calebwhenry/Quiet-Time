@@ -858,7 +858,7 @@ async function notebookPane(onClose: (() => void) | null, onRef: ((r: Ref) => vo
           return { x: b.left, y: b.top, h: b.height || 24 };
         },
         restore: () => { body.focus({ preventScroll: true }); rt.setSel(body, at); },
-      }, () => ({ title: d.title, speaker: isOwn(d) ? "Caleb himself (a lesson he is writing to teach)" : d.meta?.speaker ?? "", refs: refsText(d.refs), before: plain.slice(0, at) }),
+      }, () => ({ title: d.title, speaker: isOwn(d) ? "(the writer’s own lesson, to teach)" : d.meta?.speaker ?? "", refs: refsText(d.refs), before: plain.slice(0, at) }),
       (text) => {
         const pre = at > 0 && !/\s$/.test(plain.slice(0, at)) ? (text.includes("\n") ? "\n" : " ") : "";
         const post = at < plain.length && !/^\s/.test(plain.slice(at)) ? " " : "";

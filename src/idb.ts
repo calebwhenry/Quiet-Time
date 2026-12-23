@@ -4,7 +4,9 @@
 //  verses  keyPath id         — cached source text for offline use
 //  dirty   key "tx:<id>"/"doc:<id>" — durable sync queue
 //  kv      key string         — plan, progress, misc
-const DB_NAME = "quiet-time";
+let DB_NAME = "quiet-time";
+/** Everyone who logs in on this device has a database of their own. Call before anything is read. */
+export function useDatabase(name: string) { if (name !== DB_NAME) { DB_NAME = name; dbp = null; } }
 let dbp: Promise<IDBDatabase> | null = null;
 
 function open(): Promise<IDBDatabase> {

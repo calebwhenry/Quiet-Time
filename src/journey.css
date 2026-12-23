@@ -86,3 +86,6 @@
   .j-days { padding: 1.2rem .9rem 6rem; }
   .j-grid { grid-template-columns: repeat(5, 1fr); } .j-seg > header { flex-direction: column; gap: .25rem; }
 }
+
+.j-dates { display: inline-block; margin: 1rem 0 0 1.1rem; font-size: 13px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); } .j-dates:hover { color: var(--ink); }
+@media (max-width: 900px) { .j-dates { grid-column: 1; margin: .5rem 0 0; justify-self: start; } }
