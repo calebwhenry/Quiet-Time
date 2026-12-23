@@ -1,7 +1,7 @@
 # Project brief — Scripture Transcription & Study
 
 > **Updated December 23, 2026 (owner's decision):** the app is no longer single-user. Anyone can create a profile and read the NIV here, and the owner chose this
-> after being asked to do so only if his permission covers the public. Transcribing is an opt-in Challenge with dates each person chooses. Where this brief says "private single-user", read
+> after being asked to do so only if his permission covers the public. Transcribing is one of several opt-in Challenges (Learn Greek, Learn Hebrew and Memorize a chapter come later), with dates each person chooses. Where this brief says "private single-user", read
 > "private to each person". The rules about never committing Scripture text, secrets or anyone's writing are unchanged.
 
 ## 1. Purpose and guiding principles

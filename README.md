@@ -18,7 +18,8 @@ with live accuracy checking, passage-linked notes and a notebook for your own le
 | Paragraphs, poetry lines and section titles | `src/layout.ts`; built by `tools/build_layout.py` into a private file, picked once in Settings, kept in `user_progress.prefs` (owner-only). **Never commit it: the titles are copyrighted.** |
 | Notebook (My lesson / Taking notes) | `src/study.ts`; old sermon drafts are copied in by `src/lessons.ts` |
 | Accounts: welcome screen, log in, create a profile, recovery | `src/auth.ts`, `supabase/functions/create-account`, `supabase/functions/recover-password` |
-| The Challenge (choose the dates; the plan divided over any length) | `src/challenge.ts`, `src/retime.ts` (+ `retime.test.ts`) |
+| Challenges (the four cards; Greek, Hebrew and Memorize are placeholders) | `src/challenges.ts` |
+| The Transcribe challenge (choose the dates; the plan divided over any length) | `src/challenge.ts`, `src/retime.ts` (+ `retime.test.ts`) |
 | Schema + RLS | `supabase/migrations/0001_init.sql`, seed in `supabase/seed/` |
 | NIV import | `tools/import_bible.py` |
 

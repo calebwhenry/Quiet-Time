@@ -358,7 +358,7 @@ export async function getVersesByIds(ids: number[]): Promise<Map<number, Verse>>
   return out;
 }
 
-// ---------- Who is here, and whether they've taken the challenge ----------
+// ---------- Who is here, and whether they're writing out the Bible (one of the challenges, challenges.ts) ----------
 export interface Profile { name: string; birthday: string | null; created_at?: string }
 export interface Challenge { start_date: string; end_date: string }
 let accepted = false;
@@ -388,7 +388,7 @@ export async function saveProfile(p: { name: string; birthday: string | null }) 
 async function loadChallenge(): Promise<Challenge | null> {
   const cached = await idb.get<{ c: Challenge | null }>("kv", "challenge");
   const fresh = (async () => {
-    const { data, error } = await sb.from("challenges").select("start_date,end_date").maybeSingle();
+    const { data, error } = await sb.from("challenges").select("start_date,end_date").eq("kind", "transcribe").maybeSingle();
     if (error) throw error;
     const c = (data as Challenge | null) ?? null;
     await idb.put("kv", { c }, "challenge");
@@ -408,7 +408,7 @@ async function loadChallenge(): Promise<Challenge | null> {
 export async function saveChallenge(c: Challenge) {
   const { data: s } = await sb.auth.getSession();
   if (!s.session) throw new Error("Log in again to begin.");
-  const { error } = await sb.from("challenges").upsert({ owner_id: s.session.user.id, ...c, updated_at: new Date().toISOString() });
+  const { error } = await sb.from("challenges").upsert({ owner_id: s.session.user.id, kind: "transcribe", ...c, updated_at: new Date().toISOString() });
   if (error) throw error;
   await idb.put("kv", { c }, "challenge");
   window.dispatchEvent(new CustomEvent("qt-challenge"));
@@ -416,7 +416,7 @@ export async function saveChallenge(c: Challenge) {
 /** What has been written stays; only the dates go. */
 export async function leaveChallenge() {
   const { data: s } = await sb.auth.getSession();
-  const { error } = await sb.from("challenges").delete().eq("owner_id", s.session?.user.id ?? "");
+  const { error } = await sb.from("challenges").delete().eq("owner_id", s.session?.user.id ?? "").eq("kind", "transcribe");
   if (error) throw error;
   await idb.put("kv", { c: null }, "challenge");
   window.dispatchEvent(new CustomEvent("qt-challenge"));

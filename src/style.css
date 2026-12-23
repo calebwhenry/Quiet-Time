@@ -91,8 +91,10 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 .pill-nav a:hover { color: #fff; background: rgba(255,255,255,.1); }
 .pill-nav .sync { margin-left: .3rem; }
 .pill-nav a { white-space: nowrap; }
-@media (min-width: 641px) and (max-width: 1120px) { .topbar { gap: .6rem; } .topbar .links { gap: 0; } .topbar .links a { font-size: 13px; padding: .4rem .42rem; } }
-@media (min-width: 641px) and (max-width: 900px) { .topbar .wordmark span { display: none; } .topbar { flex-wrap: nowrap; } .topbar .links { order: 0; flex-basis: auto; } .topbar .links a { font-size: 12.5px; padding: .4rem .36rem; } .topbar .sync { font-size: 0; gap: 0; padding: .4rem; } }
+.ns { display: none; } @media (max-width: 1290px) { .nl { display: none; } .ns { display: inline; } }
+@media (max-width: 1120px) { .topbar .wordmark span, .stage-dash .wordmark span { display: none; } }
+@media (min-width: 641px) and (max-width: 1290px) { .topbar { gap: .6rem; } .topbar .links { gap: 0; } .topbar .links a { font-size: 13px; padding: .4rem .42rem; } }
+@media (min-width: 641px) and (max-width: 900px) { .topbar .wordmark span { display: none; } .topbar { flex-wrap: nowrap; } .topbar .links { order: 0; flex-basis: auto; } .topbar .links a { font-size: 12px; padding: .4rem .27rem; } .topbar .sync { font-size: 0; gap: 0; padding: .4rem; } }
 @media (max-width: 1000px) { .pill-nav { gap: 0; padding-left: 5px; } .pill-nav a { font-size: 12.5px; padding: .45rem .5rem; } }
 @media (max-width: 900px) { .stage-nav .wordmark span { display: none; } .pill-nav a { font-size: 12px; padding: .45rem .38rem; } .pill-nav .sync { font-size: 0; gap: 0; padding: .4rem; margin-left: .15rem; } }
 .pill-nav button.icon-btn { color: #fff; }
@@ -341,3 +343,4 @@ html:has(#app.fill-root), html:has(#app.fill-root) body { height: 100%; overflow
 .qt-dialog-actions button { min-width: 5.5rem; }
 button.primary.danger-fill { background: var(--err); border-color: var(--err); color: #fff; }
 .who { display: flex; flex-wrap: wrap; gap: .8rem 1rem; align-items: flex-end; } .who > label, .who > div { display: grid; gap: .3rem; font-size: 13px; color: var(--ink-2); flex: 1 1 14rem; } .who > div { flex-basis: 20rem; }
+@media (max-width: 640px) { .topbar .wordmark span, .stage-dash .wordmark span { display: inline; } }

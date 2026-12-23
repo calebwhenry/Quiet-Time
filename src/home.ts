@@ -10,15 +10,18 @@ import { studyHref, isStudyOpen } from "./study";
 
 export const TOTAL_VERSES = 31086;
 
+const SHORT: Record<string, string> = { "Genealogical Record": "Genealogy", "Sticky notes": "Notes" }; // on an iPad
 function navLinks() {
   const cur = location.hash.split("?")[0];
   const study = (["bible", "notebook"] as const).map((p) =>
     h("a", { href: studyHref(p), "aria-current": isStudyOpen(p) ? "page" : null }, p === "bible" ? "Bible" : "Notebook"));
-  // Transcribe and its plan belong to the challenge; until it's taken there's an invitation in their place.
-  const first = hasChallenge() ? ["#/write", "Transcribe"] : ["#/challenge", "Challenge"];
-  return [h("a", { href: first[0], "aria-current": cur === first[0] ? "page" : null }, first[1]), ...study,
+  const on = (href: string) => (cur === href || cur.startsWith(`${href}/`) ? "page" : null);
+  // Transcribe and its plan belong to that challenge, so they're here only while it's active.
+  return [...(hasChallenge() ? [h("a", { href: "#/write", "aria-current": on("#/write") }, "Transcribe")] : []),
+    h("a", { href: "#/challenge", "aria-current": on("#/challenge") }, "Challenges"), ...study,
     ...[["#/map", "Map"], ["#/people", "Genealogical Record"], ["#/notes", "Sticky notes"], ...(hasChallenge() ? [["#/plan", "Plan"]] : []), ["#/settings", "Settings"]].map(([href, label]) =>
-    h("a", { href, "aria-current": cur === href ? "page" : null }, label))];
+    h("a", { href, "aria-current": cur === href ? "page" : null, "aria-label": label },
+      ...(SHORT[label] ? [h("span", { class: "nl" }, label), h("span", { class: "ns" }, SHORT[label])] : [label])))];
 }
 
 export function topbar() {
@@ -90,7 +93,7 @@ async function planStage(plan: Plan, first: string) {
 
 const greeting = () => { const t = new Date().getHours(); return t < 4 ? "Good evening" : t < 12 ? "Good morning" : t < 17 ? "Good afternoon" : "Good evening"; };
 
-/** Home for someone who hasn't taken the challenge: a welcome, the Bible, and an invitation. */
+/** Home for someone who isn't writing out the Bible: a welcome, the Bible, and an invitation. */
 function openStage(first: string) {
   const { stage, content } = dawnStage("stage-dash");
   content.append(
@@ -102,10 +105,10 @@ function openStage(first: string) {
         h("h1", { class: "display rise d2" }, h("span", { class: "line" }, `${greeting()}${first ? "," : "."}`), first ? h("span", { class: "line soft" }, `${first}.`) : null),
         h("div", { class: "cta-row rise d3" },
           h("a", { class: "btn-light", href: studyHref("bible") }, "Open the Bible", arrow()),
-          h("a", { class: "btn-glass glass", href: "#/challenge" }, "The Challenge"))),
-      h("aside", { class: "glass season rise d4" }, h("p", { class: "season-title" }, "Write out the whole Bible"),
-        h("p", { class: "season-why" }, "Every verse, typed by your own hand, over as long as you choose."),
-        h("a", { class: "season-cta", href: "#/challenge" }, "See the Challenge", arrow()))));
+          h("a", { class: "btn-glass glass", href: "#/challenge" }, "Challenges"))),
+      h("aside", { class: "glass season rise d4" }, h("p", { class: "season-title" }, "Take on a challenge"),
+        h("p", { class: "season-why" }, "Write out the whole Bible by your own hand, over as long as you choose. More are on the way."),
+        h("a", { class: "season-cta", href: "#/challenge" }, "See the challenges", arrow()))));
   return stage;
 }
 

@@ -9,6 +9,7 @@ import { sb, configured } from "./supabase";
 import { initStore, loadPlan, pullDocs, type Plan } from "./store";
 import { welcomePage, openFor, lastEmail } from "./auth";
 import { challengePage } from "./challenge";
+import { challengesPage } from "./challenges";
 import { renderWorkspace } from "./workspace";
 import { journeyPage, openDay, closeDay, settleMotion } from "./journey";
 import { studyPage } from "./study";
@@ -48,7 +49,7 @@ async function route() {
     location.replace(`#/study?p=bible${d?.[0] ? `&r=${d[0].start_id}` : ""}`);
     return;
   }
-  if (!plan && ["day", "write", "plan"].includes(parts[0])) { location.replace("#/challenge"); return; }
+  if (!plan && ["day", "write", "plan"].includes(parts[0])) { location.replace("#/challenge/transcribe"); return; }
   try {
     if (parts[0] === "day" && plan) {
       const p = plan, d = Number(parts[1]);
@@ -60,6 +61,7 @@ async function route() {
       if (leaving) await closeDay(root, leaving, () => journeyPage(root, p, topbar(), leaving));
       else await journeyPage(root, p, topbar());
     }
+    else if (parts[0] === "challenge" && parts[1] !== "transcribe") await challengesPage(root, topbar(), plan);
     else if (parts[0] === "challenge") await challengePage(root, topbar(), plan && { start_date: plan.start_date, end_date: plan.end_date }, async () => {
       plan = await loadPlan(); location.hash = "#/write"; });
     else if (parts[0] === "notes") await notesPage(root, params);
@@ -99,7 +101,7 @@ async function start(returning: boolean) {
   // Taken, changed or left, here or on another device. A page being written on is left alone until he moves on.
   window.addEventListener("qt-challenge", async () => {
     plan = await loadPlan();
-    if (["", "#/", "#/write", "#/settings"].includes(location.hash.split("?")[0])) route();
+    if (["", "#/", "#/write", "#/challenge", "#/settings"].includes(location.hash.split("?")[0])) route();
   });
   route();
 }

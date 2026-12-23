@@ -1,6 +1,8 @@
 -- Quiet Time opens to other people: anyone can create a profile. Each person sees only their own writing.
 --   profiles    who someone is (name, birthday). Having one is what makes an account a member.
---   challenges  opt-in: writing out the whole Bible between two dates of their choosing.
+--   challenges  opt-in, any number at once. A row means that challenge is active.
+--               transcribe: writing out the whole Bible between two dates of their choosing.
+--               greek, hebrew, memorize: named here, not built yet.
 
 -- ---------- Profiles ----------
 create table public.profiles (
@@ -50,14 +52,18 @@ create index signup_log_idx on public.signup_log (ip_hash, created_at);
 alter table public.signup_log enable row level security; -- service role only
 revoke all on public.signup_log from anon, authenticated;
 
--- ---------- The challenge ----------
+-- ---------- Challenges ----------
 create table public.challenges (
-  owner_id uuid primary key default auth.uid() references auth.users(id) on delete cascade,
-  start_date date not null,
-  end_date date not null,
+  owner_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  kind text not null check (kind in ('transcribe', 'greek', 'hebrew', 'memorize')),
+  start_date date,
+  end_date date,
+  settings jsonb not null default '{}'::jsonb check (octet_length(settings::text) < 20000),
   accepted_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  check (end_date - start_date + 1 between 60 and 1189)   -- never less than a chapter a day
+  primary key (owner_id, kind),
+  -- never less than a chapter a day
+  check (kind <> 'transcribe' or (start_date is not null and end_date is not null and end_date - start_date + 1 between 60 and 1189))
 );
 alter table public.challenges enable row level security;
 create policy "own select" on public.challenges for select to authenticated using (owner_id = (select auth.uid()) and (select public.is_owner()));
@@ -66,8 +72,8 @@ create policy "own update" on public.challenges for update to authenticated usin
 create policy "own delete" on public.challenges for delete to authenticated using (owner_id = (select auth.uid()) and (select public.is_owner()));
 revoke all on public.challenges from anon;
 -- The year already under way carries on, on the same dates.
-insert into public.challenges (owner_id, start_date, end_date, accepted_at)
-  select p.user_id, r.start_date, r.end_date, r.created_at
+insert into public.challenges (owner_id, kind, start_date, end_date, accepted_at)
+  select p.user_id, 'transcribe', r.start_date, r.end_date, r.created_at
   from public.profiles p cross join lateral (select * from public.reading_plans order by created_at desc limit 1) r
   on conflict do nothing;
 

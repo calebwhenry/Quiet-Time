@@ -74,7 +74,8 @@ export async function journeyPage(root: HTMLElement, plan: Plan, top: HTMLElemen
       h("div", { class: "j-bar", role: "img", "aria-label": `${pace.written} of ${total} days written` }, h("span", { style: `width:${(100 * pace.written) / total}%` })),
       h("p", { class: "j-count" }, `${pace.written} of ${total} days written`),
       pace.next ? h("a", { class: "button primary j-go", href: `#/day/${pace.next}`, onclick: (e: MouseEvent) => open(e, pace.next!) }, `${st[pace.next - 1].share ? "Continue" : "Begin"} Day ${pace.next}`) : null,
-      h("a", { class: "j-dates", href: "#/challenge" }, "Change my dates"),
+      h("a", { class: "j-dates", href: "#/challenge/transcribe" }, "Change my dates"),
+      h("a", { class: "j-dates", href: "#/plan" }, "Reading plan"),
       fix.length ? h("button", { class: "j-fix", type: "button", onclick: () => { const d = fix[k++ % fix.length]; center(d, true); nudge(cells[d - 1]); } },
         h("span", { class: "j-fix-ic", html: WARN }), fix.length === 1 ? `Day ${fix[0]} has a mistake to fix` : `${fix.length} days have a mistake to fix`) : null].filter((x) => !!x));
   }

@@ -54,11 +54,11 @@ export function mountMobileNav() {
   const sheet = h("div", { class: "sheet", role: "dialog", "aria-modal": "true", "aria-label": "More" },
     h("div", { class: "sheet-grab", "aria-hidden": "true" }),
     h("div", { class: "sheet-items" },
-      item("#/write", "days", "Your challenge", "Your progress and projected finish"),
-      item("#/challenge", "days", "The Challenge", "Write out the whole Bible"),
+      item("#/write", "days", "Transcribe", "Your days and projected finish"),
+      item("#/challenge", "days", "Challenges", "Take one on, or see how it’s going"),
       item("#/map", "map", "Map", "Places and journeys of the Bible"),
       item("#/people", "people", "Genealogical Record", "Explore people and their families"),
-      item("#/plan", "plan", "Reading plan", "Every day of your challenge"),
+      item("#/plan", "plan", "Reading plan", "Every day of writing out the Bible"),
       item("#/settings", "settings", "Settings", "Profile, backups and security")),
     h("div", { class: "sheet-foot" }, themes, syncSlot));
   const scrim = h("div", { class: "sheet-scrim", onclick: () => closeSheet() });
@@ -77,7 +77,7 @@ export function mountMobileNav() {
   let closeT = 0;
   function openSheet() {
     clearTimeout(closeT);
-    for (const [href, on] of [["#/write", true], ["#/plan", true], ["#/challenge", false]] as const) sheet.querySelector<HTMLElement>(`[href="${href}"]`)!.hidden = hasChallenge() !== on;
+    for (const [href, on] of [["#/write", true], ["#/plan", true]] as const) sheet.querySelector<HTMLElement>(`[href="${href}"]`)!.hidden = hasChallenge() !== on;
     syncSlot.replaceChildren(syncBadge());
     paintTheme();
     layer.hidden = false;

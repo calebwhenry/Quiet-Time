@@ -1,5 +1,5 @@
 import { sb } from "./supabase";
-import { allDocs, newDoc, getTx, todayDay, flush, saveTx, saveDoc, loadProfile, saveProfile, leaveChallenge, type Plan, type DocRec, type TxRec } from "./store";
+import { allDocs, newDoc, getTx, todayDay, flush, saveTx, saveDoc, loadProfile, saveProfile, type Plan, type DocRec, type TxRec } from "./store";
 import * as idb from "./idb";
 import { verseIdsInRange, parseRefs, BOOK_NAMES, splitId, formatRange } from "./books";
 import { h, fmtDate, addDays, ask } from "./ui";
@@ -211,17 +211,8 @@ export function settingsPage(root: HTMLElement, plan: Plan | null) {
       catch { whoMsg.textContent = navigator.onLine ? "That couldn’t be saved. Try again." : "You seem to be offline. Connect and try again."; }
     } }, h("label", {}, h("span", {}, "Name"), nameIn), h("div", {}, h("span", {}, "Birthday"), bdaySlot), h("button", { type: "submit" }, "Save")), whoMsg);
 
-  const chCard = h("section", { class: "card" }, h("h3", {}, "The Challenge"), ...(plan
-    ? [h("p", { class: "small" }, `Writing out the whole Bible, ${fmtDate(plan.start_date, { month: "long", day: "numeric", year: "numeric" })} to ${fmtDate(plan.end_date, { month: "long", day: "numeric", year: "numeric" })}.`),
-      h("div", { class: "row" }, h("a", { class: "button", href: "#/challenge" }, "Change my dates"),
-        h("button", { onclick: async () => {
-          if (!(await ask("Leave the Challenge? Everything you’ve written is kept, and you can take it up again whenever you like.", { ok: "Leave the Challenge", danger: true }))) return;
-          try { await leaveChallenge(); } catch { status.textContent = "That couldn’t be changed. Check your connection and try again."; }
-        } }, "Leave the Challenge"))]
-    : [h("p", { class: "small" }, "Write out the whole Bible, at your own pace."), h("div", { class: "row" }, h("a", { class: "button", href: "#/challenge" }, "See the Challenge"))]));
-
   shell(root, "Settings",
-    profileCard, chCard,
+    profileCard,
     h("section", { class: "card" }, h("h3", {}, "Export"),
       h("p", { class: "small" }, "Download everything you have written: your transcription in canonical order, sticky notes and notebook pages. Keep a copy somewhere other than this app."),
       h("div", { class: "row" }, h("button", { class: "primary", onclick: exportJson }, "Full backup (JSON)"), h("button", { onclick: exportMd }, "Readable copy (Markdown)"))),

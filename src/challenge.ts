@@ -1,4 +1,4 @@
-// The Challenge: writing out the whole Bible. First what it is, then how long to take: the sun is dragged across the
+// The Transcribe challenge: writing out the whole Bible. First what it is, then how long to take: the sun is dragged across the
 // sky from a brisk three months to an unhurried three years, and the page shows what a week of it would be like.
 import { divide, CHAPTERS_TOTAL, NIV_WORDS } from "./retime";
 import { lengthOf, saveChallenge, loadPlan, type Challenge } from "./store";
@@ -61,12 +61,12 @@ export async function challengePage(root: HTMLElement, topbar: HTMLElement, curr
     page.className = "ch ch-intro";
     page.replaceChildren(
       h("div", { class: "ch-lead" },
-        h("p", { class: "eyebrow" }, "The Challenge"),
+        h("p", { class: "eyebrow" }, "Challenge"),
         h("h1", { class: "ch-title" }, "Write out the ", h("em", {}, "whole Bible"), "."),
         h("p", { class: "ch-say" }, "Israel’s kings were told to copy God’s law in their own hand, keep it with them, and read it all the days of their lives (Deuteronomy 17:18–20). This is that practice, stretched over all of Scripture: every verse, typed out by you, slowly enough to notice each word."),
         h("div", { class: "ch-go" },
           h("button", { type: "button", class: "primary", onclick: () => setup() }, "I accept the challenge"),
-          h("a", { class: "button ghost", href: "#/" }, "Not now")),
+          h("a", { class: "button ghost", href: "#/challenge" }, "Not now")),
         isPhone() ? h("p", { class: "ch-fine" }, "You’ll write on a computer or iPad. On your phone, each day’s passages are there to read.") : null),
       h("div", { class: "ch-side" },
         h("dl", { class: "ch-facts" }, fact("66", "books"), fact("1,189", "chapters"), fact("31,086", "verses")),
@@ -112,7 +112,7 @@ export async function challengePage(root: HTMLElement, topbar: HTMLElement, curr
           h("label", { class: "ch-date" }, h("span", {}, "Start"), from),
           h("div", { class: "ch-pace", "aria-live": "polite" }, h("p", {}, big, unit), time),
           h("label", { class: "ch-date" }, h("span", {}, "Goal finish"), to)),
-        h("div", { class: "ch-go" }, go, current ? h("a", { class: "btn-glass glass", href: "#/write" }, "Keep my dates") : h("button", { type: "button", class: "btn-glass glass", onclick: intro }, "Back")), m,
+        h("div", { class: "ch-go" }, go, current ? h("a", { class: "btn-glass glass", href: "#/challenge" }, "Keep my dates") : h("button", { type: "button", class: "btn-glass glass", onclick: intro }, "Back")), m,
         h("h2", {}, "Your first week"), week, road));
 
     // ---------- drawing ----------

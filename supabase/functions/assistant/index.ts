@@ -94,7 +94,7 @@ async function gather(sb: SupabaseClient, ctx: Ctx) {
     sb.from("ai_memories").select("id,body,created_at").order("created_at").limit(300),
     sb.from("ai_reminders").select("id,start_id,end_id,body,made_at_id,created_at").is("done_at", null).order("start_id").limit(300),
     sb.from("profiles").select("name").maybeSingle(),
-    sb.from("challenges").select("start_date,end_date").maybeSingle(),
+    sb.from("challenges").select("start_date,end_date").eq("kind", "transcribe").maybeSingle(),
   ]);
   const notes = (notesR.data ?? []) as Note[];
   let chapter = "";
@@ -136,7 +136,7 @@ ${index.length ? index.join("\n") : "(no notes yet)"}`;
   const nearby = here ? g.notes.filter((n) => n.refs.some((r) => overlaps(r, here))).slice(0, 12) : [];
   const passages = (ctx.passages ?? []).map((p) => formatRange(p.s, p.e)).join("; ");
   const dynamic = `## Right now (${today()})
-${ctx.verse_id ? `They are at ${formatId(ctx.verse_id)}${ctx.day ? `, on day ${ctx.day} of their challenge` : ""}${passages ? ` (today's reading: ${passages})` : ""}.` : `They are on the ${ctx.page ?? "home"} page, not in a passage.`}
+${ctx.verse_id ? `They are at ${formatId(ctx.verse_id)}${ctx.day ? `, on day ${ctx.day} of writing out the Bible` : ""}${passages ? ` (today's reading: ${passages})` : ""}.` : `They are on the ${ctx.page ?? "home"} page, not in a passage.`}
 
 ## Pending reminders
 ${g.reminders.length ? g.reminders.map((r: any) => `- [reminder ${short(r.id)}] at ${formatRange(r.start_id, r.end_id)}: ${r.body}`).join("\n") : "(none)"}
