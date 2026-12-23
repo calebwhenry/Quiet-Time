@@ -174,3 +174,7 @@ the admin is exempt).
 
 Deploying this version, in order: migration `0008_accounts_and_challenges.sql`; functions `create-account` (verify_jwt = false),
 `assistant` and `sermon`; then the website and the Mac app.
+
+Each function is deployed as a one-line entry that imports its file from this repository at a fixed commit
+(`import "https://raw.githubusercontent.com/calebwhenry/Quiet-Time/<commit>/supabase/functions/<name>/index.ts";`). To release a change:
+push it, then redeploy with the new commit.
