@@ -7,6 +7,9 @@ import SEGMENTS from "./data/segments.json";
 import { loadStats, streaks, counts, localDay, type DayStat } from "./activity";
 import { columnChart } from "./charts";
 import { studyHref, isStudyOpen } from "./study";
+import { figureFor, miniature } from "./memorize/figures";
+import { isDim, loadMemory, tally } from "./memorize/state";
+import "./challenges.css";
 
 export const TOTAL_VERSES = 31086;
 
@@ -107,7 +110,7 @@ function openStage(first: string) {
           h("a", { class: "btn-light", href: studyHref("bible") }, "Open the Bible", arrow()),
           h("a", { class: "btn-glass glass", href: "#/challenge" }, "Challenges"))),
       h("aside", { class: "glass season rise d4" }, h("p", { class: "season-title" }, "Take on a challenge"),
-        h("p", { class: "season-why" }, "Write out the whole Bible by your own hand, over as long as you choose. More are on the way."),
+        h("p", { class: "season-why" }, "Learn a chapter by heart, one star at a time, or write out the whole Bible by your own hand."),
         h("a", { class: "season-cta", href: "#/challenge" }, "See the challenges", arrow()))));
   return stage;
 }
@@ -139,11 +142,24 @@ export async function dashboard(root: HTMLElement, plan: Plan | null) {
     h("p", { class: "muted small" }, s ? `${Number(s.verse_count).toLocaleString()} verses, every one checked as you type.` : "Type from your printed Bible for now.")));
 
   const rhythm = h("section", { class: "rhythm rise d4", "aria-label": "Your rhythm" });
-  root.replaceChildren(h("div", { class: "dash-wrap" }, stage,
+  const band = await memorizeBand();
+  root.replaceChildren(h("div", { class: "dash-wrap" }, stage, band,
     h("div", { class: "section-head" }, h("p", { class: "eyebrow" }, "Your rhythm")), rhythm,
     h("div", { class: "section-head" }, h("p", { class: "eyebrow" }, "Overview")),
     h("main", { class: `tiles rise d4${plan ? "" : " two"}` }, plan ? overall : null, notesTile, src)));
   renderRhythm(rhythm, plan && plan.start_date < localDay() ? plan.start_date : (me?.created_at ?? localDay()).slice(0, 10), !!plan);
+}
+
+/** The chapter being learned by heart: how much of its sky is lit, and what's next. */
+async function memorizeBand(): Promise<HTMLElement | null> {
+  const m = await loadMemory(), c = m.on && m.cur ? m.ch[m.cur] : null;
+  if (!c) return null;
+  const [b, n] = m.cur!.split("/").map(Number), t = tally(c), dim = new Set(c.v.flatMap((s, i) => (isDim(s) ? [i] : [])));
+  return h("a", { class: "mem-band rise d4", href: "#/challenge/memorize" },
+    h("span", { class: "mb-fig", html: miniature(figureFor(b, n, t.total), t.lit, dim) }),
+    h("span", { class: "mb-say" }, h("strong", {}, `${b === 19 ? "Psalm" : BOOK_NAMES[b - 1]} ${n}`, c.x ? h("em", {}, " by heart") : null),
+      h("span", {}, t.dim ? `${t.dim} ${t.dim === 1 ? "star is" : "stars are"} dimming. A minute or two brings ${t.dim === 1 ? "it" : "them"} back.` : c.x ? "Every star is bright." : t.lit ? `${t.lit} of ${t.total} stars lit.` : "Your first star is waiting.")),
+    h("span", { class: "btn-light" }, t.dim ? "Rekindle" : c.x ? "Open" : t.lit ? "Light the next one" : "Begin", arrow()));
 }
 
 const minutes = (s: number) => Math.round(s / 60);

@@ -122,3 +122,10 @@ function pointAt(el: HTMLElement, off: number): Node | null {
   }
   return null;
 }
+
+/** Where a verse's own lines begin (offsets into its text), and where the text starts after a psalm's superscription. */
+export function linesOf(id: number): { start: number; breaks: number[] } {
+  const m = marksFor(id), inner = m.filter((x) => x[1] > 0 && (x[2] === "l" || x[2] === "p")).map((x) => x[1]).sort((a, b) => a - b);
+  const start = m.some((x) => x[1] === 0 && x[2] === "d" && !x[3]) ? inner[0] ?? 0 : 0;
+  return { start, breaks: inner.filter((x) => x > start) };
+}

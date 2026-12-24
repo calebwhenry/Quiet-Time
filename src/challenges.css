@@ -19,6 +19,13 @@
 .cx-lines { flex-direction: column; align-items: flex-start; justify-content: center; gap: 11px; } .cx-lines i { display: block; width: calc(var(--w) * .62); height: 5px; border-radius: 5px; background: currentColor; opacity: .75; animation: cx-write .7s var(--ease) both; animation-delay: calc(var(--i) * .16s); }
 @keyframes cx-write { from { width: 0; } }
 .cx-heart { flex-wrap: wrap; align-content: center; font: italic 400 clamp(2.1rem, 3.6vw, 3.1rem)/1.15 var(--display); } .cx-heart span { white-space: pre; opacity: calc(1 - var(--i) * .2); }
+/* A small piece of night, in either theme */
+.cx-sky { border-radius: 18px; background: linear-gradient(180deg, #0a1026, #232a58); margin: 1rem 0 1.2rem; padding: .9rem; justify-content: center; } .cx-sky svg { width: 100%; height: 9.5rem; }
+:is(.mb-fig, .cx-sky) line { stroke: rgba(255, 255, 255, .18); stroke-width: .7; } :is(.mb-fig, .cx-sky) line.on { stroke: rgba(255, 226, 178, .75); }
+:is(.mb-fig, .cx-sky) circle { fill: rgba(255, 255, 255, .35); } :is(.mb-fig, .cx-sky) circle.on { fill: #ffe7bf; filter: drop-shadow(0 0 3px rgba(255, 205, 130, .9)); } :is(.mb-fig, .cx-sky) circle.dim { fill: #d58a63; }
+.mem-band { display: grid; grid-template-columns: auto 1fr auto; gap: clamp(1.2rem, 3vw, 2.6rem); align-items: center; margin: 14px 14px 0; padding: 1.2rem clamp(1.3rem, 3vw, 2.4rem); border-radius: 30px; color: #fff; background: linear-gradient(100deg, #0a1026, #232a58 70%, #4a3f74); }
+.mb-fig svg { display: block; height: 7.6rem; width: auto; max-width: 13rem; } .mb-say { display: grid; gap: .35rem; font-size: 15px; color: rgba(255, 255, 255, .82); } .mb-say strong { font: 400 clamp(1.8rem, 3vw, 2.5rem)/1 var(--display); color: #fff; letter-spacing: -.01em; } .mb-say em { color: #ffd9a0; }
+@media (max-width: 640px) { .mem-band { grid-template-columns: auto 1fr; margin: 8px 8px 0; border-radius: 24px; padding: 1.1rem; } .mem-band .btn-light { grid-column: 1 / -1; justify-content: center; } .mb-fig svg { height: 6rem; max-width: 7.5rem; } }
 .cx-bar { width: 100%; height: 4px; border-radius: 4px; background: var(--line); margin: 1.2rem 0 .55rem; overflow: hidden; } .cx-bar span { display: block; height: 100%; border-radius: inherit; background: var(--olive); transition: width .8s var(--ease); }
 .cx-where { margin: 0; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 @media (max-width: 1290px) { .topbar .links a[href="#/plan"], .pill-nav a[href="#/plan"] { display: none; } } /* still linked from Transcribe and home */

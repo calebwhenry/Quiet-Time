@@ -61,6 +61,10 @@ async function route() {
       if (leaving) await closeDay(root, leaving, () => journeyPage(root, p, topbar(), leaving));
       else await journeyPage(root, p, topbar());
     }
+    else if (parts[0] === "challenge" && parts[1] === "memorize") {
+      const { memorizePage } = await import("./memorize/page");
+      if (location.hash.startsWith("#/challenge/memorize")) await memorizePage(root, topbar(), parts[2] === "choose");
+    }
     else if (parts[0] === "challenge" && parts[1] !== "transcribe") await challengesPage(root, topbar(), plan);
     else if (parts[0] === "challenge") await challengePage(root, topbar(), plan && { start_date: plan.start_date, end_date: plan.end_date }, async () => {
       plan = await loadPlan(); location.hash = "#/write"; });
