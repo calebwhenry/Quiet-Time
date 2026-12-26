@@ -1,9 +1,11 @@
 // When Quiet Time runs as the Mac app (Tauri), a few things a browser normally does go through the app instead:
 // saving exports, opening links to other sites, and keeping the Mac awake while recording.
 type Invoke = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
-const tauri = (window as unknown as { __TAURI_INTERNALS__?: { invoke: Invoke } }).__TAURI_INTERNALS__;
+const tauri = (globalThis as unknown as { __TAURI_INTERNALS__?: { invoke: Invoke } }).__TAURI_INTERNALS__;
 
 export const isDesktop = !!tauri;
+/** The website, for pages that open in a browser from any of the apps. */
+export const SITE = "https://calebwhenry.github.io/Quiet-Time/";
 export const invoke: Invoke = (cmd, args) => (tauri ? tauri.invoke(cmd, args) : Promise.reject(new Error("Not the desktop app")));
 
 /** Save text through the Mac's Save dialog. Resolves false if the user cancels. */

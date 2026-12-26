@@ -41,3 +41,4 @@
 }
 @media (max-width: 640px) { .stage-login { min-height: calc(100svh - 16px - env(safe-area-inset-top)); } }
 .stage-login .stage-nav .wordmark span { display: inline; }
+.auth-policy { display: block; text-align: center; font-size: 13px; opacity: .8; text-decoration: underline; text-underline-offset: 3px; padding: 6px 0 2px; }

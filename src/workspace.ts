@@ -1,12 +1,14 @@
 import { compare } from "./compare";
 import { verseIdsInRange, splitId, vid, lastVerse, stepChapter, BOOK_NAMES, formatId, type Ref } from "./books";
-import { getTx, saveTx, pullTx, getVerses, setProgress, resolveConflict, type Plan, type TxRec, type Verse } from "./store";
+import { getTx, saveTx, pullTx, getVerses, versionOf, setProgress, resolveConflict, type Plan, type TxRec, type Verse } from "./store";
 import { h, esc, syncBadge, themeToggle, fmtDate, addDays, armDeadKeyGuard, stripDeadKey } from "./ui";
 import { notesPanel } from "./notes";
 import { wordmark } from "./hero";
 import { ping } from "./activity";
+import { gathered } from "./retime";
 import { loadNames } from "./people";
-import { loadLayout as loadParagraphs, beforeVerse, breakVerse, titlesBefore, startsParagraph, isPoetry } from "./layout";
+import { versionInfo, loadBook } from "./versions";
+import { showLayout, loadLayout as loadParagraphs, beforeVerse, breakVerse, titlesBefore, startsParagraph, isPoetry } from "./layout";
 import { loadPlaces, linkedText, openMapOverlay, openMapDocked, eraForVerse } from "./places";
 import { setAssistantContext } from "./assistant";
 import { loadChapter, tokenize, linksFor, diffMarks, wordNodes, layoutInterlinear, openWordCard, showDiffTip, hideDiffTip, loadFonts, type ILChapter } from "./interlinear";
@@ -40,6 +42,9 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
   const date = addDays(plan.start_date, day - 1);
   const ranges: Ref[] = passages.map((p) => ({ s: p.start_id, e: p.end_id }));
   const layout = loadLayout();
+  // The version chosen with the challenge: it's what is shown, and what every word is checked against.
+  const version = versionOf(plan), studied = version === "niv84"; // Hebrew and Greek are matched to the NIV 1984 only
+  showLayout(version);
   const saveLayout = () => localStorage.setItem(PREF_KEY, JSON.stringify(layout));
 
   // ---------- shell ----------
@@ -59,11 +64,12 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
   let sideTab: 0 | 2 = 0; // medium layout: which side panel shows next to transcription
   // Hebrew/Greek: the active verse shows the original beneath each line; repeated English words with different
   // original words are softly marked across the chapter.
-  let ilOn = localStorage.getItem("qt-il") === "1";
+  let ilOn = studied && localStorage.getItem("qt-il") === "1";
   const ilData = new Map<string, ILChapter | null>();
   const ilBtn = h("button", { class: "ghost small toggle il-btn", "aria-pressed": String(ilOn), title: "Show the Hebrew/Greek behind the current verse (⌥O)", onclick: () => setIl(!ilOn) },
     h("span", { class: "lbl-l" }, "Hebrew/Greek"), h("span", { class: "lbl-s", "aria-hidden": "true" }, "Heb/Gk"));
   ilBtn.setAttribute("aria-label", "Hebrew/Greek");
+  ilBtn.hidden = !studied;
 
   const progressEl = h("span", { class: "day-progress" });
   const header = h("header", { class: "topbar ws-top" },
@@ -71,7 +77,7 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
     h("a", { href: "#/write", class: "ghost small all-days", title: "All your days" }, h("span", { html: DAYS_ICON }), h("span", { class: "all-days-l" }, "All days")),
     h("div", { class: "day-title" },
       h("strong", {}, `Day ${day}`), h("span", { class: "muted small" }, ` · ${fmtDate(date)}`),
-      h("div", { class: "muted small" }, passages.map((p) => p.label.replace(/(\d)-(\d)/g, "$1\u2013$2")).join(" · "))),
+      h("div", { class: "muted small" }, gathered(passages).map((p) => p.label).join(" · "))),
     progressEl,
     h("nav", { class: "row" },
       day > 1 ? h("a", { href: `#/day/${day - 1}`, class: "ghost", title: "Previous day" }, "‹") : null,
@@ -162,11 +168,11 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
   txPanel.append(h("p", { class: "muted pad" }, "Loading…"));
   const ctls: VerseCtl[] = [];
   const ctlById = new Map<number, VerseCtl>();
-  let anySource = false;
+  let anySource = false, trouble = "";
   const passageData: { ids: number[]; verses: Map<number, Verse>; tx: Map<number, TxRec> }[] = [];
   for (const p of passages) {
-    const ids = verseIdsInRange(p.start_id, p.end_id);
-    const [verses, tx] = await Promise.all([getVerses(p.start_id, p.end_id, ids.length), getTx(ids)]);
+    const ids = verseIdsInRange(p.start_id, p.end_id, version);
+    const [verses, tx] = await Promise.all([getVerses(p.start_id, p.end_id, ids.length, version).catch((e) => { trouble = e?.message ?? ""; return new Map<number, Verse>(); }), getTx(ids)]);
     if (verses.size) anySource = true;
     passageData.push({ ids, verses, tx });
   }
@@ -178,10 +184,11 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
   const refWhere = h("div", { class: "ref-where", "aria-hidden": "true" });
   const refScroll = h("div", { class: "ref-scroll" });
   refPanel.append(refWhere, refScroll, returnBtn);
+  if (!studied && passages[0]) loadBook(version, splitId(passages[0].start_id).b).then((r) => { if (r.copyright) refPanel.append(h("p", { class: "ref-rights" }, r.copyright)); }).catch(() => {});
   if (!anySource) {
     refScroll.append(h("div", { class: "notice" },
-      h("strong", {}, "NIV 1984 text not imported yet."),
-      h("p", {}, "Type from your printed Bible. Every verse is saved, and will be checked automatically once the NIV 1984 text is imported.")));
+      h("strong", {}, trouble || `The ${versionInfo(version).short} isn’t on this device yet.`),
+      h("p", {}, "Connect and open this day again. You can also type from your printed Bible: every verse is saved, and checked once the text is here.")));
   }
 
   passages.forEach((p, pi) => {
@@ -243,8 +250,8 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
   // The whole Bible, opened at the chapter being written: chapters are added above and below as he scrolls,
   // running on from book to book. Writing in another book moves the column there.
   async function buildChapter({ b, c }: Chap): Promise<{ at: Chap; el: HTMLElement; vs: RefV[] } | null> {
-    const s = vid(b, c, 1), e = vid(b, c, lastVerse(b, c)), ids = verseIdsInRange(s, e);
-    const [verses] = await Promise.all([getVerses(s, e, ids.length), Promise.race([paragraphs, new Promise((ok) => setTimeout(ok, 800))])]);
+    const s = vid(b, c, 1), e = vid(b, c, lastVerse(b, c)), ids = verseIdsInRange(s, e, version);
+    const [verses] = await Promise.all([getVerses(s, e, ids.length, version).catch(() => new Map<number, Verse>()), Promise.race([paragraphs, new Promise((ok) => setTimeout(ok, 800))])]);
     if (!verses.size) return null;
     const para = h("p", { class: `ref-chapter${isPoetry(s) ? " poetry" : ""}` });
     const vs: RefV[] = [];
@@ -348,6 +355,7 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
     });
   }
   async function loadIl({ b, c }: Chap) {
+    if (!studied) return;
     const k = `${b}/${c}`;
     if (!ilData.has(k)) ilData.set(k, await loadChapter(b, c));
   }
@@ -582,7 +590,7 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
   const keyHandler = (e: KeyboardEvent) => {
     if (!root.isConnected) return;
     if (e.altKey && ["KeyN", "KeyE", "KeyT", "KeyO"].includes(e.code)) armDeadKeyGuard();
-    if (e.altKey && e.code === "KeyO") { e.preventDefault(); setIl(!ilOn); return; }
+    if (e.altKey && e.code === "KeyO" && studied) { e.preventDefault(); setIl(!ilOn); return; }
     if (e.altKey && e.code === "KeyN") { e.preventDefault(); if (grid.dataset.mode !== "wide") { sideTab = 2; mobileTab = 2; applyLayout(); } notes.newNote(); }
     else if (e.altKey && e.code === "KeyE") {
       e.preventDefault();

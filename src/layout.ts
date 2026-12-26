@@ -12,6 +12,23 @@ export type Layout = Record<string, Mark[]>;
 interface Packed { app: string; type: string; v: number; gz: string }
 let layout: Layout | null = null;
 let pending: Promise<boolean> | null = null;
+// Other versions bring their own, book by book. One version is on screen at a time.
+const others: Record<string, Layout> = {};
+let showing = "niv84";
+export const layoutFor = (version: string, part: Layout) => { Object.assign((others[version] ??= {}), Object.fromEntries(Object.entries(part).map(([k, m]) => [k, psalm(k, m)]))); };
+/** The NASB heads each psalm with its number, which the page already shows, and gives its superscription as one more title. */
+function psalm(key: string, marks: Mark[]): Mark[] {
+  const number = (m: Mark) => m[2] === "h" && /^PSALM \d+$/.test(String(m[3]));
+  if (!key.startsWith("19/") || !marks.some(number)) return marks;
+  let named = false;
+  return marks.filter((m) => !number(m)).map((m) => {
+    if (m[0] !== 1 || m[1] !== 0 || m[2] !== "h") return m;
+    if (named || String(m[3]).startsWith("BOOK ")) return [1, 0, "d", m[3]];
+    named = true; return m;
+  });
+}
+export const showLayout = (version: string) => { showing = version; };
+const current = (): Layout | null => (showing === "niv84" ? layout : others[showing] ?? null);
 
 async function unpack(p: Packed): Promise<Layout> {
   if (p?.type !== "bible-layout" || typeof p.gz !== "string") throw new Error("That isn’t a Quiet Time paragraphs file.");
@@ -51,13 +68,13 @@ export const setLayoutForTest = (l: Layout | null) => { layout = l; };
 
 export function marksFor(id: number): Mark[] {
   const { b, c, v } = splitId(id);
-  return layout?.[`${b}/${c}`]?.filter((m) => m[0] === v) ?? [];
+  return current()?.[`${b}/${c}`]?.filter((m) => m[0] === v) ?? [];
 }
 
 /** Mostly verse (Psalms, Proverbs, much of the prophets): long lines wrap with a hanging indent. */
 export function isPoetry(id: number): boolean {
   const { b, c } = splitId(id);
-  const m = layout?.[`${b}/${c}`] ?? [];
+  const m = current()?.[`${b}/${c}`] ?? [];
   const n = (k: string) => m.filter((x) => x[2] === k).length;
   return n("l") > 2 * n("p");
 }

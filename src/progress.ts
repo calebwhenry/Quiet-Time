@@ -1,7 +1,7 @@
 // How the year is going: the state of each of the 365 days, how far ahead or behind, and when it should finish.
 import { compare } from "./compare";
 import { verseIdsInRange } from "./books";
-import { allTx, getVersesByIds, todayDay, type Plan, type TxRec } from "./store";
+import { allTx, getVersesByIds, todayDay, versionOf, type Plan, type TxRec } from "./store";
 
 export interface DayState {
   /** done: every verse checked. warn: something typed is wrong or was skipped. part: begun. empty: not begun. */
@@ -14,12 +14,12 @@ export interface DayState {
 }
 
 /** `wrong` holds the verses whose typed text has a mistake in it (not just an unfinished verse). */
-export function assessDays(plan: Pick<Plan, "days">, tx: Map<number, TxRec>, wrong: Set<number>): DayState[] {
+export function assessDays(plan: Pick<Plan, "days" | "translation">, tx: Map<number, TxRec>, wrong: Set<number>): DayState[] {
   return plan.days.map((passages) => {
     let n = 0, wrote = 0, written = true;
     const problems: number[] = [];
     for (const p of passages) {
-      const ids = verseIdsInRange(p.start_id, p.end_id);
+      const ids = verseIdsInRange(p.start_id, p.end_id, versionOf(plan));
       const ok = ids.map((id) => ["complete", "unverified"].includes(tx.get(id)?.status ?? ""));
       let last = -1;
       ids.forEach((id, i) => { if (ok[i] || wrong.has(id)) last = i; });
@@ -71,7 +71,7 @@ export function paceOf(days: Pick<DayState, "written" | "share">[], today: numbe
 export async function loadDays(plan: Plan): Promise<{ days: DayState[]; pace: Pace; today: number }> {
   const tx = new Map((await allTx()).map((r) => [r.verse_id, r]));
   const drafts = [...tx.values()].filter((r) => r.status === "draft" && r.typed.trim());
-  const src = await getVersesByIds(drafts.map((r) => r.verse_id));
+  const src = await getVersesByIds(drafts.map((r) => r.verse_id), versionOf(plan));
   const wrong = new Set(drafts.filter((r) => { const s = src.get(r.verse_id); return s && compare(r.typed, s.text).firstError >= 0; }).map((r) => r.verse_id));
   const days = assessDays(plan, tx, wrong), today = todayDay(plan);
   return { days, today, pace: paceOf(days, today) };

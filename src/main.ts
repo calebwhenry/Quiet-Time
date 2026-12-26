@@ -5,11 +5,12 @@ import "@fontsource-variable/source-serif-4/opsz.css";
 import "@fontsource-variable/source-serif-4/opsz-italic.css";
 import "./style.css";
 import "./mobile.css";
+import { tendVersions } from "./versions";
 import { sb, configured } from "./supabase";
-import { initStore, loadPlan, pullDocs, type Plan } from "./store";
+import { initStore, loadPlan, pullDocs, versionOf, type Plan } from "./store";
 import { welcomePage, openFor, lastEmail } from "./auth";
 import { challengePage } from "./challenge";
-import { challengesPage } from "./challenges";
+import { challengesPage, pausedPage } from "./challenges";
 import { renderWorkspace } from "./workspace";
 import { journeyPage, openDay, closeDay, settleMotion } from "./journey";
 import { studyPage } from "./study";
@@ -51,7 +52,8 @@ async function route() {
   }
   if (!plan && ["day", "write", "plan"].includes(parts[0])) { location.replace("#/challenge/transcribe"); return; }
   try {
-    if (parts[0] === "day" && plan) {
+    if (plan?.paused_on && ["day", "write"].includes(parts[0])) { root.classList.remove("fill-root"); pausedPage(root, topbar(), plan); }
+    else if (parts[0] === "day" && plan) {
       const p = plan, d = Number(parts[1]);
       lastDay = d;
       await openDay(root, d, () => renderWorkspace(root, p, d, params.get("v") ? Number(params.get("v")) : undefined));
@@ -66,7 +68,7 @@ async function route() {
       if (location.hash.startsWith("#/challenge/memorize")) await memorizePage(root, topbar(), parts[2] === "choose");
     }
     else if (parts[0] === "challenge" && parts[1] !== "transcribe") await challengesPage(root, topbar(), plan);
-    else if (parts[0] === "challenge") await challengePage(root, topbar(), plan && { start_date: plan.start_date, end_date: plan.end_date }, async () => {
+    else if (parts[0] === "challenge") await challengePage(root, topbar(), plan && { start_date: plan.start_date, end_date: plan.end_date, translation: plan.translation, plan: plan.plan, paused_on: plan.paused_on }, async () => {
       plan = await loadPlan(); location.hash = "#/write"; });
     else if (parts[0] === "notes") await notesPage(root, params);
     else if (parts[0] === "study") await studyPage(root, params, plan);
@@ -98,6 +100,9 @@ async function start(returning: boolean) {
   mountMobileNav();
   initRecordings();
   plan = await loadPlan();
+  // The words being written are always on the device they're written on; other downloads are finished and refreshed.
+  const tendAll = () => tendVersions(plan && !isPhone() ? versionOf(plan) : null).catch(() => {});
+  setTimeout(tendAll, 4000); window.addEventListener("online", tendAll); window.addEventListener("qt-challenge", () => setTimeout(tendAll, 1500));
   pullDocs("notes").catch(() => {});
   // Drafts from the old Sermons section become "My lesson" pages in the notebook.
   Promise.all([pullDocs("sermons"), pullDocs("notebook")]).then(moveSermonsToNotebook).catch(() => {});
@@ -105,7 +110,7 @@ async function start(returning: boolean) {
   // Taken, changed or left, here or on another device. A page being written on is left alone until he moves on.
   window.addEventListener("qt-challenge", async () => {
     plan = await loadPlan();
-    if (["", "#/", "#/write", "#/challenge", "#/settings"].includes(location.hash.split("?")[0])) route();
+    if (["", "#/", "#/write", "#/challenge", "#/settings", "#/plan"].includes(location.hash.split("?")[0])) route();
   });
   route();
 }

@@ -32,3 +32,6 @@
 @media (max-width: 760px) { .cx-grid { grid-template-columns: 1fr; } .cx { min-height: 0; } .cx-art { min-height: 6.5rem; } }
 @media (max-width: 640px) { .cxs { padding: 1.4rem 1rem 2.5rem; } .cx { padding: 1.3rem 1.25rem 1.35rem; border-radius: 22px; } }
 @media (min-width: 641px) and (max-width: 900px) { .topbar { padding-left: .8rem; padding-right: .6rem; gap: .3rem; } .topbar .links { gap: 0; } .topbar .links a { font-size: 12px; padding: .4rem .3rem; } }
+
+.is-paused .cx-status { background: color-mix(in srgb, var(--accent-soft) 80%, transparent); border-color: transparent; color: var(--ink); } .is-paused .cx-art { opacity: .4; } .is-paused .cx-art i { animation: none; } .is-paused .cx-bar span { background: var(--muted); }
+.cx-paused { max-width: 46rem; margin: 0 auto; padding: clamp(4rem, 20vh, 11rem) clamp(1.4rem, 5vw, 3rem) 5rem; } .cx-paused .page-title { font-size: clamp(2.8rem, 7vw, 4.6rem); line-height: 1; margin: .6rem 0 1.2rem; } .cx-paused > p:not(.eyebrow) { font: 1.15rem/1.6 var(--serif); color: var(--ink-2); max-width: 36rem; text-wrap: pretty; } .cx-paused .cx-go { margin-top: .6rem; }

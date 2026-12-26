@@ -14,3 +14,22 @@ __pycache__/
 
 # Section titles are part of the NIV: private, never committed
 *niv-layout*.json
+
+# Native iOS local configuration and build/user state
+ios/**/SupabaseConfiguration.plist
+ios/**/xcuserdata/
+ios/**/DerivedData/
+ios/**/.build/
+ios/**/*.xcuserstate
+*.sqlite-wal
+*.sqlite-shm
+quiet-time-native-writing*.json
+
+.DS_Store
+/ios/_to_delete/
+
+# Mac app: the website built into it, and Xcode user state
+/mac/QuietTime/Web.pack
+/mac/QuietTime/AppIcon.icon/
+/mac/**/xcuserdata/
+/mac/**/*.xcuserstate

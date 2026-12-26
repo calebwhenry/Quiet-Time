@@ -5,7 +5,8 @@ import { topbar } from "./home";
 import { BOOK_NAMES, CHAPTERS, vid, splitId, lastVerse, verseIdsInRange, parseRefs, findRefs, type Ref } from "./books";
 import { getVerses, allDocs, saveDoc, newDoc, type DocRec, type Plan } from "./store";
 import { loadNames } from "./people";
-import { loadLayout, beforeVerse, breakVerse, isPoetry } from "./layout";
+import { asVersion, loadBook, readingVersion, setReadingVersion, versionInfo, VERSIONS } from "./versions";
+import { showLayout, loadLayout, beforeVerse, breakVerse, isPoetry } from "./layout";
 import { loadPlaces, linkedText, openMapOverlay, openMapDocked, eraForVerse } from "./places";
 import { loadChapter, tokenize, linksFor, diffMarks, wordNodes, layoutInterlinear, openWordCard, showDiffTip, hideDiffTip, loadFonts, type ILChapter } from "./interlinear";
 import { refsText } from "./notes";
@@ -145,7 +146,10 @@ const ARROW = (d: "l" | "r") => `<svg viewBox="0 0 20 20" width="18" height="18"
 async function biblePane(plan: Plan | null, onClose: (() => void) | null, onPlace: (place: string, verse: number) => void): Promise<{ el: HTMLElement; goto(r: Ref): Promise<void> }> {
   let pos = startPos(plan);
   // Hebrew/Greek: shared with the workspace's toggle. The chosen verse (click one) shows the original beneath it.
-  let ilOn = localStorage.getItem("qt-il") === "1";
+  let version = readingVersion();
+  showLayout(version);
+  const wantIl = () => version === "niv84" && localStorage.getItem("qt-il") === "1"; // matched to the NIV 1984 only
+  let ilOn = wantIl();
   let ilVerse = 0;
   let ilData: ILChapter | null = null;
   const verseText = new Map<number, string>();
@@ -155,6 +159,15 @@ async function biblePane(plan: Plan | null, onClose: (() => void) | null, onPlac
   const bookSel = h("select", { class: "bb-book", "aria-label": "Book" },
     h("optgroup", { label: "Old Testament" }, ...BOOK_NAMES.slice(0, 39).map((n, i) => h("option", { value: String(i + 1) }, n))),
     h("optgroup", { label: "New Testament" }, ...BOOK_NAMES.slice(39).map((n, i) => h("option", { value: String(i + 40) }, n))));
+  const verSel = h("select", { class: "bb-ver", "aria-label": "Bible version", title: "Bible version" }, ...VERSIONS.map((v) => h("option", { value: v.id }, v.short))) as HTMLSelectElement;
+  verSel.value = version;
+  verSel.addEventListener("change", () => {
+    version = asVersion(verSel.value); setReadingVersion(version); showLayout(version);
+    ilOn = wantIl(); ilBtn.hidden = version !== "niv84"; ilBtn.setAttribute("aria-pressed", String(ilOn));
+    show(pos);
+  });
+  ilBtn.hidden = version !== "niv84";
+  const rights = h("p", { class: "bb-rights" });
   const chapSel = h("select", { class: "bb-chap", "aria-label": "Chapter" });
   const prevBtn = h("button", { class: "bb-arrow", type: "button", "aria-label": "Previous chapter", title: "Previous chapter (←)", html: ARROW("l"), onclick: () => go(-1) });
   const nextBtn = h("button", { class: "bb-arrow", type: "button", "aria-label": "Next chapter", title: "Next chapter (→)", html: ARROW("r"), onclick: () => go(1) });
@@ -162,7 +175,7 @@ async function biblePane(plan: Plan | null, onClose: (() => void) | null, onPlac
   const text = h("div", { class: "bb-text", lang: "en" });
   const footPrev = h("button", { class: "bb-foot prev", type: "button", onclick: () => go(-1) });
   const footNext = h("button", { class: "bb-foot next", type: "button", onclick: () => go(1) });
-  const scroller = h("div", { class: "bb-scroll" }, h("article", { class: "bb-page" }, title, text, h("nav", { class: "bb-foot-nav", "aria-label": "Chapters" }, footPrev, footNext)));
+  const scroller = h("div", { class: "bb-scroll" }, h("article", { class: "bb-page" }, title, text, rights, h("nav", { class: "bb-foot-nav", "aria-label": "Chapters" }, footPrev, footNext)));
   // On touch screens, a sideways swipe turns the chapter.
   let sx = 0, sy = 0, st = 0;
   scroller.addEventListener("touchstart", (e) => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY; st = Date.now(); }, { passive: true });
@@ -173,8 +186,8 @@ async function biblePane(plan: Plan | null, onClose: (() => void) | null, onPlac
   const pane = h("section", { class: "study-pane bible-pane", "data-pane": "bible", "aria-label": "Bible" },
     h("header", { class: "pane-bar" },
       h("span", { class: "pane-name" }, "Bible"),
-      h("div", { class: "bb-nav" }, prevBtn, bookSel, chapSel, nextBtn),
-      h("span", { class: "grow" }), ilBtn,
+      h("div", { class: "bb-nav" }, prevBtn, h("div", { class: "bb-pill" }, bookSel, chapSel), nextBtn),
+      h("span", { class: "grow" }), ilBtn, verSel,
       onClose ? h("button", { class: "ghost small pane-x", type: "button", "aria-label": "Close the Bible", title: "Close", onclick: onClose }, "×") : null),
     scroller);
 
@@ -260,13 +273,17 @@ async function biblePane(plan: Plan | null, onClose: (() => void) | null, onPlac
     const s = vid(p.b, p.c, 1), e = vid(p.b, p.c, lastVerse(p.b, p.c));
     const ids = verseIdsInRange(s, e);
     if (!text.childElementCount) text.append(h("p", { class: "muted" }, "Loading…"));
-    const verses = await getVerses(s, e, ids.length);
+    let trouble = "";
+    const v0 = version, verses = await getVerses(s, e, ids.length, v0).catch((err) => { trouble = err?.message ?? ""; return new Map(); });
+    const notice = v0 === "niv84" ? versionInfo(v0).name : (await loadBook(v0, p.b).catch(() => null))?.copyright || versionInfo(v0).name;
     if (my !== token) return;
-    if (!verses.size) { text.replaceChildren(h("p", { class: "muted" }, navigator.onLine ? "This chapter couldn’t be loaded." : "You’re offline and this chapter isn’t saved on this device yet.")); return; }
-    ilData = await loadChapter(p.b, p.c);
+    rights.textContent = verses.size ? notice : "";
+    if (!verses.size) { text.replaceChildren(h("p", { class: "muted" }, trouble || (navigator.onLine ? "This chapter couldn’t be loaded." : "You’re offline and this chapter isn’t saved on this device yet."))); return; }
+    ilData = v0 === "niv84" ? await loadChapter(p.b, p.c) : null;
     if (my !== token) return;
     verseText.clear();
-    for (const id of ids) { const v = verses.get(id); if (v) verseText.set(id, v.text.replace(/--/g, "\u2014")); }
+    // Another edition may have verses the NIV leaves out, so its own are shown, not ours.
+    for (const id of v0 === "niv84" ? ids : [...verses.keys()]) { const v = verses.get(id); if (v) verseText.set(id, v.text.replace(/--/g, "\u2014")); }
     if (ilOn) ilVerse = hl && splitId(hl.s).b === p.b && splitId(hl.s).c === p.c ? hl.s : vid(p.b, p.c, 1);
     text.replaceChildren(h("div", { class: `bb-flow${isPoetry(s) ? " poetry" : ""}` }, ...[...verseText.keys()].flatMap((id, i) =>
       [...beforeVerse(id, i === 0), h("span", { class: "bb-v", "data-id": String(id) }, h("sup", {}, String(id % 1000)), h("span", { class: "vt" })), " "])));

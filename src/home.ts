@@ -1,5 +1,8 @@
-import { allDocs, countComplete, dayOfVerse, getProgress, getTx, hasChallenge, loadProfile, sourceInfo, todayDay, type Plan } from "./store";
-import { verseIdsInRange, BOOK_NAMES, splitId } from "./books";
+import { greeting } from "./greeting";
+import { allDocs, countComplete, dayOfVerse, getProgress, getTx, hasChallenge, loadProfile, sourceInfo, todayDay, versionOf, type Plan } from "./store";
+import { versionInfo } from "./versions";
+import { versesIn, verseIdsInRange, BOOK_NAMES, splitId } from "./books";
+import { gathered, orderOf, seasonOf } from "./retime";
 import { h, syncBadge, themeToggle, fmtDate, addDays } from "./ui";
 import { dawnStage, wordmark } from "./hero";
 import { noteCard } from "./notes";
@@ -45,13 +48,11 @@ function arrow() {
   return s;
 }
 
-const dash = (label: string) => label.replace(/(\d)-(\d)/g, "$1–$2");
-
-async function planStage(plan: Plan, first: string) {
+async function planStage(plan: Plan, first: string, welcome: string) {
   const today = todayDay(plan);
   const day = Math.min(Math.max(today, 1), plan.days.length);
   const passages = plan.days[day - 1];
-  const ids = passages.flatMap((p) => verseIdsInRange(p.start_id, p.end_id));
+  const ids = passages.flatMap((p) => verseIdsInRange(p.start_id, p.end_id, versionOf(plan)));
   const tx = await getTx(ids);
   const doneToday = ids.filter((id) => ["complete", "unverified"].includes(tx.get(id)?.status ?? "")).length;
   const prog = await getProgress();
@@ -62,26 +63,34 @@ async function planStage(plan: Plan, first: string) {
   const segs = (plan.meta?.segments ?? SEGMENTS) as any[];
   let acc = 0, seg = segs[0];
   for (const s of segs) { if (day <= acc + s.days) { seg = s; break; } acc += s.days; }
-  const name = (b: number) => BOOK_NAMES[b - 1];
-  const season = seg ? `${name(seg.ot[0])}${seg.ot.length > 1 ? "–" + name(seg.ot[seg.ot.length - 1]) : ""} with ${seg.nt.map(name).join(" & ")}` : "";
-  const why = seg ? String(seg.rationale).split(/(?<=\.)\s/)[0] : "";
+  const part = seg ? seasonOf(seg) : null, season = part ? part.title + (part.with ? ` with ${part.with}` : "") : "";
+  const why = part ? part.note.split(/(?<=\.)\s/)[0] : "", lines = gathered(passages), sides = orderOf(plan) === "harmony";
 
   const { stage, content } = dawnStage("stage-dash");
-  const ot = passages.filter((p) => splitId(p.start_id).b <= 39), nt = passages.filter((p) => splitId(p.start_id).b > 39);
+  if (plan.paused_on) {
+    content.append(
+      h("header", { class: "stage-nav" }, wordmark(), h("nav", { class: "glass pill-nav" }, ...navLinks(), syncBadge(), themeToggle())),
+      h("div", { class: "stage-spacer" }),
+      h("div", { class: "stage-bottom" }, h("div", { class: "stage-copy" },
+        h("p", { class: "eyebrow rise d1" }, `Day ${day} of ${plan.days.length} · Paused since ${fmtDate(plan.paused_on)}`),
+        h("h1", { class: "display rise d2" }, h("span", { class: "line" }, `${welcome}${first ? "," : "."}`), first ? h("span", { class: "line soft" }, `${first}.`) : null),
+        h("div", { class: "cta-row rise d3" }, h("a", { class: "btn-light", href: studyHref("bible") }, "Open the Bible", arrow()),
+          h("a", { class: "btn-glass glass", href: "#/write" }, "Resume writing")))));
+    return stage;
+  }
   const dateLabel = today < 1 ? `Begins ${fmtDate(plan.start_date)}` : fmtDate(addDays(plan.start_date, day - 1));
   content.append(
     h("header", { class: "stage-nav" }, wordmark(), h("nav", { class: "glass pill-nav" }, ...navLinks(), syncBadge(), themeToggle())),
     h("div", { class: "stage-spacer" }),
     h("div", { class: "stage-bottom" },
       h("div", { class: "stage-copy" },
-        h("p", { class: "eyebrow rise d1" }, `${first ? `${greeting()}, ${first} · ` : ""}Day ${day} of ${plan.days.length} · ${dateLabel}`),
-        h("h1", { class: "display rise d2" },
-          ...ot.map((p) => h("span", { class: "line" }, dash(p.label))),
-          ...nt.map((p) => h("span", { class: "line soft" }, dash(p.label)))),
+        h("p", { class: "eyebrow rise d1" }, `${first ? `${welcome}, ${first} · ` : ""}Day ${day} of ${plan.days.length} · ${dateLabel}`),
+        h("h1", { class: `display rise d2${lines.length > 3 ? " many" : ""}` },
+          ...lines.map((p, i) => h("span", { class: (sides ? splitId(p.start_id).b > 39 : i % 2) ? "line soft" : "line" }, p.label))),
         // Phones read the passages (typing them out happens on the iPad and Mac).
         h("div", { class: "cta-row phone-only rise d3" },
-          ...passages.map((p, i) => h("a", { class: i ? "btn-glass glass" : "btn-light", href: `#/study?p=bible&r=${p.start_id}` },
-            `Read ${dash(p.label)}`, i ? null : arrow()))),
+          ...lines.map((p, i) => h("a", { class: i ? "btn-glass glass" : "btn-light", href: `#/study?p=bible&r=${p.start_id}` },
+            `Read ${p.label}`, i ? null : arrow()))),
         h("div", { class: "cta-row desktop-only rise d3" },
           h("a", { class: "btn-light", href: "#/write" }, "Transcribe", arrow()),
           h("a", { class: "btn-glass glass", href: `#/day/${day}` }, doneToday ? "Continue today’s reading" : "Begin today’s reading"),
@@ -94,10 +103,8 @@ async function planStage(plan: Plan, first: string) {
   return stage;
 }
 
-const greeting = () => { const t = new Date().getHours(); return t < 4 ? "Good evening" : t < 12 ? "Good morning" : t < 17 ? "Good afternoon" : "Good evening"; };
-
 /** Home for someone who isn't writing out the Bible: a welcome, the Bible, and an invitation. */
-function openStage(first: string) {
+function openStage(first: string, welcome: string) {
   const { stage, content } = dawnStage("stage-dash");
   content.append(
     h("header", { class: "stage-nav" }, wordmark(), h("nav", { class: "glass pill-nav" }, ...navLinks(), syncBadge(), themeToggle())),
@@ -105,7 +112,7 @@ function openStage(first: string) {
     h("div", { class: "stage-bottom" },
       h("div", { class: "stage-copy" },
         h("p", { class: "eyebrow rise d1" }, fmtDate(localDay())),
-        h("h1", { class: "display rise d2" }, h("span", { class: "line" }, `${greeting()}${first ? "," : "."}`), first ? h("span", { class: "line soft" }, `${first}.`) : null),
+        h("h1", { class: "display rise d2" }, h("span", { class: "line" }, `${welcome}${first ? "," : "."}`), first ? h("span", { class: "line soft" }, `${first}.`) : null),
         h("div", { class: "cta-row rise d3" },
           h("a", { class: "btn-light", href: studyHref("bible") }, "Open the Bible", arrow()),
           h("a", { class: "btn-glass glass", href: "#/challenge" }, "Challenges"))),
@@ -118,15 +125,17 @@ function openStage(first: string) {
 export async function dashboard(root: HTMLElement, plan: Plan | null) {
   const me = await loadProfile();
   const first = me?.name.trim().split(/\s+/)[0] ?? "";
-  const stage = plan ? await planStage(plan, first) : openStage(first);
+  const welcome = greeting(me?.birthday);
+  const stage = plan ? await planStage(plan, first, welcome) : openStage(first, welcome);
 
+  const all = versesIn(versionOf(plan));
   const overall = h("section", { class: "tile" }, h("p", { class: "eyebrow" }, "The whole Bible"), h("p", { class: "big-num" }, "·"));
   countComplete().then((n) => {
     const v = n ?? 0;
     overall.replaceChildren(h("p", { class: "eyebrow" }, "The whole Bible"),
-      h("p", { class: "big-num" }, `${((100 * v) / TOTAL_VERSES).toFixed(v ? 1 : 0)}`, h("small", {}, "%")),
-      h("div", { class: "hair dark" }, h("span", { style: `width:${(100 * v) / TOTAL_VERSES}%` })),
-      h("p", { class: "muted small" }, n == null ? "Offline right now" : `${v.toLocaleString()} of ${TOTAL_VERSES.toLocaleString()} verses written and checked`));
+      h("p", { class: "big-num" }, `${((100 * v) / all).toFixed(v ? 1 : 0)}`, h("small", {}, "%")),
+      h("div", { class: "hair dark" }, h("span", { style: `width:${(100 * v) / all}%` })),
+      h("p", { class: "muted small" }, n == null ? "Offline right now" : `${v.toLocaleString()} of ${all.toLocaleString()} verses written and checked`));
   });
 
   const q = h("input", { type: "search", placeholder: "A word, a tag, or “Gen 1”", class: "search", "aria-label": "Search notes" });
@@ -137,7 +146,7 @@ export async function dashboard(root: HTMLElement, plan: Plan | null) {
   else notesTile.append(h("p", { class: "muted small" }, "Reflections you write beside the text gather here, searchable by word, tag and passage."));
 
   const src = h("section", { class: "tile" }, h("p", { class: "eyebrow" }, "Source text"), h("p", { class: "tile-title" }, "·"));
-  sourceInfo().then((s) => src.replaceChildren(h("p", { class: "eyebrow" }, "Source text"),
+  (plan && versionOf(plan) !== "niv84" ? Promise.resolve({ translation: versionInfo(versionOf(plan)).short, verse_count: all }) : sourceInfo()).then((s) => src.replaceChildren(h("p", { class: "eyebrow" }, "Source text"),
     h("p", { class: "tile-title" }, s ? s.translation : "Not imported"),
     h("p", { class: "muted small" }, s ? `${Number(s.verse_count).toLocaleString()} verses, every one checked as you type.` : "Type from your printed Bible for now.")));
 

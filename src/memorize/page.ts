@@ -1,7 +1,7 @@
 // The Memorize challenge. A chapter is a constellation and each verse a star: learn a verse and its star lights, leave
 // it too long and it dims, recite the whole chapter and the sun comes up.
 import { BOOK_NAMES, lastVerse, parseRefs, splitId, verseIdsInRange, vid } from "../books";
-import { linesOf, loadLayout } from "../layout";
+import { linesOf, loadLayout, showLayout } from "../layout";
 import { getVerses } from "../store";
 import { ask, fmtDate, h } from "../ui";
 import WORDS from "../data/words.json";
@@ -122,6 +122,7 @@ export async function memorizePage(root: HTMLElement, topbar: HTMLElement, choos
   async function loadLines(): Promise<boolean> {
     if (loaded === mem.cur) return true;
     const [b, c] = split(mem.cur!), ids = versesIn(b, c), key = mem.cur!;
+    showLayout("niv84"); // the constellations are drawn from its verses
     await loadLayout();
     const got = await getVerses(ids[0], ids[ids.length - 1], ids.length);
     if (ids.some((id) => !got.get(id)?.text)) return false;

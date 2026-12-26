@@ -89,4 +89,21 @@ export function ask(message: string, opts: { ok?: string; cancel?: string; dange
     (opts.danger ? cancelBtn : okBtn).focus();
   });
 }
+/** A question with a heading and more than two answers. Escape, or a click outside, answers null. */
+export function choose<T extends string>(title: string, message: string, options: { value: T; label: string; cls?: string }[]): Promise<T | null> {
+  return new Promise((resolve) => {
+    let answer: T | null = null;
+    const done = (v: T | null) => { answer = v; dlg.classList.remove("in"); setTimeout(() => dlg.close(), 160); };
+    const dlg = h("dialog", { class: "qt-dialog is-choice", "aria-labelledby": "qt-choice" },
+      h("h2", { id: "qt-choice" }, title), h("p", { class: "qt-dialog-msg" }, message),
+      h("div", { class: "qt-dialog-stack" }, ...options.map((o) => h("button", { type: "button", class: o.cls ?? "", onclick: () => done(o.value) }, o.label)),
+        h("button", { type: "button", class: "ghost", onclick: () => done(null) }, "Cancel"))) as HTMLDialogElement;
+    dlg.addEventListener("cancel", (e) => { e.preventDefault(); done(null); });
+    dlg.addEventListener("click", (e) => { if (e.target === dlg) done(null); });
+    dlg.addEventListener("close", () => { dlg.remove(); resolve(answer); });
+    document.body.append(dlg);
+    dlg.showModal();
+    requestAnimationFrame(() => dlg.classList.add("in"));
+  });
+}
 export const tell = (message: string) => ask(message, { cancel: "" }).then(() => {});

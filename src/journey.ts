@@ -1,7 +1,7 @@
 // Transcribe: every day of the challenge as circles. A circle opens into that day's writing, and the writing closes back into it.
 import { loadDays, type DayState, type Pace } from "./progress";
 import { pullAllTx, type Plan } from "./store";
-import { BOOK_NAMES } from "./books";
+import { gathered, seasonOf } from "./retime";
 import { h, addDays, fmtDate } from "./ui";
 import { isPhone } from "./mobile";
 import SEGMENTS from "./data/segments.json";
@@ -10,7 +10,6 @@ import "./journey.css";
 const CHECK = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.8 12.6l3.5 3.5 7-7.6" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const WARN = `<svg viewBox="0 0 24 24" aria-hidden="true"><path class="tri" d="M12 4.6 20.2 18.6H3.8z" stroke-width="2.2" stroke-linejoin="round"/><path class="bang" d="M12 9.6v4.2M12 16.3v.1" fill="none" stroke-width="1.8" stroke-linecap="round"/></svg>`;
 const ring = (share: number) => `<svg class="jd-ring" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="23" pathLength="100" stroke-dasharray="${Math.max(3, share * 100)} 100"/></svg>`;
-const label = (s: string) => s.replace(/(\d)-(\d)/g, "$1–$2");
 const n = (k: number, one: string) => `${k} ${one}${k === 1 ? "" : "s"}`;
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -42,16 +41,16 @@ export async function journeyPage(root: HTMLElement, plan: Plan, top: HTMLElemen
     a.querySelector(".jd-tag")?.remove();
     if (today || next) a.append(h("span", { class: "jd-tag" }, today && next ? "Today · next" : today ? "Today" : "Next"));
     const state = s.state === "done" ? "written" : s.state === "warn" ? `${n(s.problems.length, "verse")} to fix` : s.state === "part" ? `${Math.round(s.share * 100)}% written` : "not started";
-    a.setAttribute("aria-label", `Day ${d}, ${dateOf(d)}. ${plan.days[i].map((p) => p.label).join(" and ")}. ${state}${today ? ". Today" : ""}${next ? ". Next to write" : ""}`);
+    a.setAttribute("aria-label", `Day ${d}, ${dateOf(d)}. ${gathered(plan.days[i]).map((p) => p.label).join(" and ")}. ${state}${today ? ". Today" : ""}${next ? ". Next to write" : ""}`);
   }
   const days = h("div", { class: "j-days" });
   let at = 0;
   for (const s of (plan.meta?.segments ?? SEGMENTS) as any[]) {
-    const mine = cells.slice(at, at + s.days), name = (b: number) => BOOK_NAMES[b - 1];
+    const mine = cells.slice(at, at + s.days), season = seasonOf(s);
     if (!mine.length) break;
     const M = { month: "short", day: "numeric" } as const;
     days.append(h("section", { class: "j-seg" },
-      h("header", {}, h("h2", {}, `${name(s.ot[0])}${s.ot.length > 1 ? "–" + name(s.ot[s.ot.length - 1]) : ""}`, h("i", {}, ` with ${s.nt.map(name).join(" & ")}`)),
+      h("header", {}, h("h2", {}, season.title, season.with ? h("i", {}, ` with ${season.with}`) : null),
         h("span", {}, `${dateOf(at + 1, M)} – ${dateOf(at + mine.length, M)}`)),
       h("div", { class: "j-grid" }, ...mine)));
     at += s.days;
@@ -74,8 +73,8 @@ export async function journeyPage(root: HTMLElement, plan: Plan, top: HTMLElemen
       h("div", { class: "j-bar", role: "img", "aria-label": `${pace.written} of ${total} days written` }, h("span", { style: `width:${(100 * pace.written) / total}%` })),
       h("p", { class: "j-count" }, `${pace.written} of ${total} days written`),
       pace.next ? h("a", { class: "button primary j-go", href: `#/day/${pace.next}`, onclick: (e: MouseEvent) => open(e, pace.next!) }, `${st[pace.next - 1].share ? "Continue" : "Begin"} Day ${pace.next}`) : null,
-      h("a", { class: "j-dates", href: "#/challenge/transcribe" }, "Change my dates"),
-      h("a", { class: "j-dates", href: "#/plan" }, "Reading plan"),
+      h("div", { class: "j-links" }, h("a", { class: "j-dates", href: "#/challenge/transcribe" }, "Change my dates"),
+        h("a", { class: "j-dates", href: "#/challenge" }, "Pause or stop"), h("a", { class: "j-dates", href: "#/plan" }, "Reading plan")),
       fix.length ? h("button", { class: "j-fix", type: "button", onclick: () => { const d = fix[k++ % fix.length]; center(d, true); nudge(cells[d - 1]); } },
         h("span", { class: "j-fix-ic", html: WARN }), fix.length === 1 ? `Day ${fix[0]} has a mistake to fix` : `${fix.length} days have a mistake to fix`) : null].filter((x) => !!x));
   }
@@ -111,7 +110,7 @@ export async function journeyPage(root: HTMLElement, plan: Plan, top: HTMLElemen
   const showTip = (a: HTMLElement | null) => {
     tip.hidden = !a; if (!a) return;
     const d = Number(a.dataset.day), s = data.days[d - 1];
-    tip.replaceChildren(h("strong", {}, plan.days[d - 1].map((p) => label(p.label)).join(" · ")),
+    tip.replaceChildren(h("strong", {}, gathered(plan.days[d - 1]).map((p) => p.label).join(" · ")),
       h("span", {}, dateOf(d, { weekday: "short", month: "short", day: "numeric" }) + (s.state === "warn" ? ` · ${n(s.problems.length, "verse")} to fix` : s.state === "part" ? ` · ${Math.round(s.share * 100)}% written` : "")));
     const r = a.firstElementChild!.getBoundingClientRect(), w = tip.offsetWidth, hgt = tip.offsetHeight;
     tip.style.left = `${Math.min(innerWidth - w - 10, Math.max(10, r.left + r.width / 2 - w / 2))}px`;

@@ -5,8 +5,10 @@
  * retried on the next flush, on reconnect and on visibility changes.
  */
 import * as idb from "./idb";
-import { divide } from "./retime";
+import { divide, orderOf } from "./retime";
 import { sb } from "./supabase";
+import { asVersion, countReading, inChapter, loadBook, type Version } from "./versions";
+import { endIn, splitId } from "./books";
 
 export type TxStatus = "draft" | "complete" | "unverified";
 export interface TxRec {
@@ -35,7 +37,7 @@ export interface DocRec {
 }
 export interface Verse { id: number; text: string; formatting?: unknown }
 export interface Passage { day: number; passage_order: number; start_id: number; end_id: number; label: string }
-export interface Plan { id: string; title: string; start_date: string; end_date: string; days: Passage[][]; meta?: any }
+export interface Plan extends Pick<Challenge, "plan" | "paused_on"> { translation?: string | null; id: string; title: string; start_date: string; end_date: string; days: Passage[][]; meta?: any }
 
 export type SyncState = "synced" | "saving" | "pending" | "offline" | "error";
 type Listener = (s: { state: SyncState; pending: number; message?: string }) => void;
@@ -73,7 +75,10 @@ async function clearDirty(key: string) {
 // ---------- Transcriptions ----------
 export async function getTx(ids: number[]): Promise<Map<number, TxRec>> {
   if (!ids.length) return new Map();
-  const recs = await idb.getAll<TxRec>("tx", idb.range(ids[0], ids[ids.length - 1]));
+  // A day's passages need not be in the Bible's own order, so take each unbroken stretch of verses by itself.
+  const spans: [number, number][] = [];
+  for (const id of ids) { const s = spans[spans.length - 1]; if (s && id > s[1] && id - s[1] < 1000) s[1] = id; else spans.push([id, id]); }
+  const recs = (await Promise.all(spans.map(([a, z]) => idb.getAll<TxRec>("tx", idb.range(a, z))))).flat();
   return new Map(recs.map((r) => [r.verse_id, r]));
 }
 
@@ -111,6 +116,7 @@ export const allTx = () => idb.getAll<TxRec>("tx");
 
 /** Everything written on any device since the last look, so the whole year can be shown (and read offline). */
 export async function pullAllTx(): Promise<number> {
+  await heedErasure();
   const since = (await idb.get<string>("kv", "pulled:tx")) ?? "1970-01-01T00:00:00Z";
   let maxTs = since, changed = 0;
   for (let after = 0; ;) { // paged by verse, which never moves, so nothing is missed while other devices write
@@ -243,14 +249,14 @@ export function flushSoon(ms = 2500) {
 }
 
 export async function flush(): Promise<void> {
-  if (flushing || !dirty.size) { if (!dirty.size && state !== "offline") emit("synced"); return; }
+  if (flushing || erasing || !dirty.size) { if (!dirty.size && state !== "offline") emit("synced"); return; }
   if (!navigator.onLine) { emit("offline"); return; }
   flushing = true;
   emit("saving");
   try {
     const keys = [...dirty];
     const txKeys = keys.filter((k) => k.startsWith("tx:")).slice(0, 300);
-    if (txKeys.length) {
+    if (txKeys.length && !(await heedErasure())) {
       const recs: TxRec[] = [];
       for (const k of txKeys) {
         const r = await idb.get<TxRec>("tx", Number(k.slice(3)));
@@ -330,7 +336,17 @@ export async function flush(): Promise<void> {
 }
 
 // ---------- Source text & plan ----------
-export async function getVerses(s: number, e: number, expected: number): Promise<Map<number, Verse>> {
+/** `version` other than the NIV 1984 throws, with words to show, when its text can't be had. */
+export async function getVerses(s: number, e: number, expected: number, version: Version = "niv84"): Promise<Map<number, Verse>> {
+  if (version !== "niv84") {
+    const out = new Map<number, Verse>(), a = splitId(s), z = splitId(e);
+    for (let b = a.b; b <= z.b; b++) {
+      const rec = await loadBook(version, b);
+      for (const v of inChapter(rec, s, endIn(e, version))) out.set(v.id, v);
+      if (b === a.b) countReading(rec, a.c);
+    }
+    return out;
+  }
   let cached = await idb.getAll<Verse>("verses", idb.range(s, e));
   if (cached.length < expected && navigator.onLine) {
     try {
@@ -342,8 +358,16 @@ export async function getVerses(s: number, e: number, expected: number): Promise
 }
 
 /** Scattered verses (e.g. every place a Hebrew word appears). Cached ones first, the rest from the cloud. */
-export async function getVersesByIds(ids: number[]): Promise<Map<number, Verse>> {
+export async function getVersesByIds(ids: number[], version: Version = "niv84"): Promise<Map<number, Verse>> {
   const out = new Map<number, Verse>();
+  if (version !== "niv84") {
+    const want = new Set(ids);
+    for (const b of new Set(ids.map((id) => splitId(id).b))) {
+      const rec = await loadBook(version, b).catch(() => null);
+      for (const v of rec?.verses ?? []) if (want.has(v.id)) out.set(v.id, v);
+    }
+    return out;
+  }
   const missing: number[] = [];
   for (const id of ids) {
     const v = await idb.get<Verse>("verses", id);
@@ -360,7 +384,13 @@ export async function getVersesByIds(ids: number[]): Promise<Map<number, Verse>>
 
 // ---------- Who is here, and whether they're writing out the Bible (one of the challenges, challenges.ts) ----------
 export interface Profile { name: string; birthday: string | null; created_at?: string }
-export interface Challenge { start_date: string; end_date: string }
+/** `translation`: chosen when the challenge is taken, and never changed until it ends. */
+export interface Challenge { start_date: string; end_date: string; translation?: string | null;
+  /** The order it's written in (retime.ts). Missing means Old and New side by side, the only one there used to be. */
+  plan?: string | null;
+  /** The local day it was paused. Until it's taken up again, that day is "today". */
+  paused_on?: string | null }
+export const versionOf = (p: { translation?: string | null } | null): Version => asVersion(p?.translation);
 let accepted = false;
 /** Known as soon as loadPlan has run: decides whether Transcribe is offered at all. */
 export const hasChallenge = () => accepted;
@@ -388,9 +418,10 @@ export async function saveProfile(p: { name: string; birthday: string | null }) 
 async function loadChallenge(): Promise<Challenge | null> {
   const cached = await idb.get<{ c: Challenge | null }>("kv", "challenge");
   const fresh = (async () => {
-    const { data, error } = await sb.from("challenges").select("start_date,end_date").eq("kind", "transcribe").maybeSingle();
+    const { data, error } = await sb.from("challenges").select("start_date,end_date,translation:settings->>translation,plan:settings->>plan,paused_on:settings->>paused_on").eq("kind", "transcribe").maybeSingle();
     if (error) throw error;
-    const c = (data as Challenge | null) ?? null;
+    const c = (data as unknown as Challenge | null) ?? null;
+    await heedErasure();
     await idb.put("kv", { c }, "challenge");
     return c;
   })();
@@ -405,20 +436,62 @@ async function loadChallenge(): Promise<Challenge | null> {
     return old ? { start_date: old.start_date, end_date: old.end_date } : null;
   }
 }
-export async function saveChallenge(c: Challenge) {
+/** `taking`: the challenge is new, so its translation and order are written down. Changing the dates never touches them. */
+export async function saveChallenge(c: Challenge, taking: boolean) {
   const { data: s } = await sb.auth.getSession();
   if (!s.session) throw new Error("Log in again to begin.");
-  const { error } = await sb.from("challenges").upsert({ owner_id: s.session.user.id, kind: "transcribe", ...c, updated_at: new Date().toISOString() });
+  const { error } = await sb.from("challenges").upsert({ owner_id: s.session.user.id, kind: "transcribe", start_date: c.start_date, end_date: c.end_date,
+    updated_at: new Date().toISOString(), ...(taking ? { settings: { translation: versionOf(c), plan: orderOf(c) } } : {}) });
   if (error) throw error;
   await idb.put("kv", { c }, "challenge");
   window.dispatchEvent(new CustomEvent("qt-challenge"));
 }
-/** What has been written stays; only the dates go. */
-export async function leaveChallenge() {
-  const { data: s } = await sb.auth.getSession();
-  const { error } = await sb.from("challenges").delete().eq("owner_id", s.session?.user.id ?? "").eq("kind", "transcribe");
+const localDate = () => new Date().toLocaleDateString("en-CA");
+/** Freezes the challenge where it stands, or takes it up again with its dates moved on by as long as it rested. */
+export async function pauseChallenge(pause: boolean) {
+  if (pause) await flush();
+  const { error } = await sb.rpc(pause ? "pause_transcribing" : "resume_transcribing", { p_day: localDate() });
   if (error) throw error;
-  await idb.put("kv", { c: null }, "challenge");
+  await idb.del("kv", "challenge");
+  await loadChallenge();
+  window.dispatchEvent(new CustomEvent("qt-challenge"));
+}
+
+// ---------- Stopping: everything transcribed is erased, here and everywhere ----------
+let erasing = false;
+async function eraseHere(mark: string) {
+  for (const k of [...dirty].filter((k) => k.startsWith("tx:"))) await clearDirty(k);
+  await idb.clear("tx");
+  clearTimeout(progTimer);
+  for (const k of ["progress", "pulled:tx", "stats-cache"]) await idb.del("kv", k);
+  for (const k of (await idb.getAllKeys("kv")).map(String).filter((k) => k.startsWith("act:")))
+    await idb.update<{ typing_seconds: number }>("kv", k, (cur) => cur && { ...cur, typing_seconds: 0 });
+  await idb.put("kv", mark, "erased");
+}
+/** Has the writing been erased from another device since this one last looked? Then what's left of it here goes too. */
+async function heedErasure(): Promise<boolean> {
+  const { data, error } = await sb.from("profiles").select("writing_erased_at").maybeSingle();
+  if (error) throw error;
+  const mark = (data as { writing_erased_at: string | null } | null)?.writing_erased_at;
+  if (!mark) return false;
+  const seen = await idb.get<string>("kv", "erased");
+  if (seen && Date.parse(seen) === Date.parse(mark)) return false; // the same moment, however it is written
+  await eraseHere(mark);
+  return true;
+}
+/** Stops the challenge and permanently erases everything written for it. Nothing here is touched unless the server has done it. */
+export async function stopChallenge() {
+  erasing = true;
+  try {
+    while (flushing) await new Promise((ok) => setTimeout(ok, 60)); // a save already on its way must not land after
+    clearTimeout(progTimer);
+    const { data, error } = await sb.rpc("stop_transcribing");
+    if (error) throw error;
+    await eraseHere(data as string);
+    await idb.put("kv", { c: null }, "challenge");
+    await idb.del("kv", "plan");
+  } finally { erasing = false; }
+  emit(dirty.size ? "pending" : "synced");
   window.dispatchEvent(new CustomEvent("qt-challenge"));
 }
 
@@ -428,12 +501,13 @@ export async function loadPlan(): Promise<Plan | null> {
   accepted = !!c;
   if (!c) return null;
   const n = lengthOf(c);
-  if (n === 365) {
+  const order = orderOf(c);
+  if (n === 365 && order === "harmony") {
     const base = await loadYear();
     if (base?.days.length === 365) return { ...base, ...c };
   }
-  const { days, segments } = divide(n);
-  return { id: `challenge-${n}`, title: "Your challenge", ...c, days, meta: { segments } };
+  const { days, segments } = divide(n, order);
+  return { id: `${order === "harmony" ? "challenge" : order}-${n}`, title: "Your challenge", ...c, days, meta: { segments } };
 }
 async function loadYear(refresh = false): Promise<Plan | null> {
   const cached = await idb.get<Plan>("kv", "plan");
@@ -453,10 +527,10 @@ async function loadYear(refresh = false): Promise<Plan | null> {
   } catch { return cached ?? null; }
 }
 /** The day of the plan a verse falls on (1-based), or 0. */
-export const dayOfVerse = (plan: Plan, id: number) => plan.days.findIndex((ps) => ps.some((p) => id >= p.start_id && id <= p.end_id)) + 1;
+export const dayOfVerse = (plan: Plan, id: number) => plan.days.findIndex((ps) => ps.some((p) => id >= p.start_id && id <= endIn(p.end_id, plan.translation ?? undefined))) + 1;
 export function todayDay(plan: Plan): number {
   const start = new Date(plan.start_date + "T00:00:00");
-  const now = new Date();
+  const now = plan.paused_on ? new Date(plan.paused_on + "T00:00:00") : new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   return Math.floor((today.getTime() - start.getTime()) / 86400000) + 1;
 }

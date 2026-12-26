@@ -54,18 +54,26 @@ export function stepChapter({ b, c }: { b: number; c: number }, d: 1 | -1): { b:
   return o ? { b: b + d, c: d > 0 ? 1 : o.length } : null;
 }
 
+const LAST_3JOHN = 64001014;
+/** Verses other editions have that the NIV 1984 leaves out or counts differently. */
+const MORE: Record<string, Set<number>> = { niv11: new Set([LAST_3JOHN + 1]), nasb95: new Set([...OMITTED, LAST_3JOHN + 1]) };
+export const versesIn = (version = "niv84") => 31086 + (MORE[version]?.size ?? 0);
+/** Where a range really ends in this version (3 John has a fifteenth verse in some). */
+export const endIn = (e: number, version = "niv84") => (e === LAST_3JOHN && MORE[version]?.has(e + 1) ? e + 1 : e);
+
 /** All verse ids in an inclusive range, from the bundled structure (numbers only). */
-export function verseIdsInRange(s: number, e: number): number[] {
-  const out: number[] = [];
+export function verseIdsInRange(s: number, e: number, version = "niv84"): number[] {
+  const out: number[] = [], more = MORE[version];
   const a = splitId(s), z = splitId(e);
   for (let b = a.b; b <= z.b; b++) {
     const chs = CHAPTERS[b - 1];
     const c0 = b === a.b ? a.c : 1, c1 = b === z.b ? z.c : chs.length;
     for (let c = c0; c <= c1; c++) {
       const v0 = b === a.b && c === a.c ? a.v : 1, v1 = b === z.b && c === z.c ? z.v : chs[c - 1];
-      for (let v = v0; v <= v1; v++) { const id = vid(b, c, v); if (!OMITTED.has(id)) out.push(id); }
+      for (let v = v0; v <= v1; v++) { const id = vid(b, c, v); if (!OMITTED.has(id) || more?.has(id)) out.push(id); }
     }
   }
+  if (endIn(e, version) !== e) out.push(e + 1);
   return out;
 }
 

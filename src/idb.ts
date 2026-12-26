@@ -8,6 +8,12 @@ let DB_NAME = "quiet-time";
 /** Everyone who logs in on this device has a database of their own. Call before anything is read. */
 export function useDatabase(name: string) { if (name !== DB_NAME) { DB_NAME = name; dbp = null; } }
 let dbp: Promise<IDBDatabase> | null = null;
+/** Remove this person's database from the device (their account is gone). */
+export async function destroy() {
+  const db = await dbp?.catch(() => null);
+  db?.close(); dbp = null;
+  await new Promise<void>((done) => { const r = indexedDB.deleteDatabase(DB_NAME); r.onsuccess = r.onerror = r.onblocked = () => done(); });
+}
 
 function open(): Promise<IDBDatabase> {
   if (dbp) return dbp;
@@ -65,6 +71,14 @@ export async function update<T>(store: string, key: IDBValidKey, fn: (cur: T | u
   r.onsuccess = () => { out = fn(r.result as T | undefined); if (out !== undefined) { if (os.keyPath) os.put(out); else os.put(out, key); } };
   await new Promise<void>((res, rej) => { t.oncomplete = () => res(); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); });
   return out;
+}
+export async function count(store: string): Promise<number> {
+  const db = await open();
+  return req(db.transaction(store).objectStore(store).count());
+}
+export async function clear(store: string): Promise<void> {
+  const db = await open();
+  await req(db.transaction(store, "readwrite").objectStore(store).clear());
 }
 export async function del(store: string, key: IDBValidKey): Promise<void> {
   const db = await open();

@@ -4,7 +4,7 @@
 //   • Play reveals a slim scrubber under the bar: play/pause, back 15 s, forward 15 s, Select, hide.
 //   • Select mode: tapping a line of notes jumps the recording to when that line was written.
 // A page's recordings play as one timeline, in the order they were made.
-import { h, tell } from "./ui";
+import { ask, h, tell } from "./ui";
 import * as R from "./recorder";
 import * as rt from "./richtext";
 import { isDesktop } from "./desktop";
@@ -211,7 +211,9 @@ export function notebookAudio(opts: {
       copyBtn.hidden = !paras.length;
       if (!paras.length) {
         pnBody.replaceChildren(h("p", { class: "nb-pn-empty" }, R.liveRecording()?.docId === docId ? "The transcript appears a few minutes into the recording."
-          : segs.length ? `Transcribing… ${done} of ${segs.length}` : "No transcript yet."));
+          : segs.length && !R.transcribing() ? "This recording hasn’t been written out." : segs.length ? `Transcribing… ${done} of ${segs.length}` : "No transcript yet."),
+          ...(segs.length && !complete && !R.transcribing() ? [h("button", { class: "ghost small", type: "button", onclick: async () => {
+            if (await ask("Quiet Time will send your recordings to an outside company’s AI service to be written out.", { ok: "Transcribe recordings" })) { await R.allowTranscribing(true); paintPanel(); } } }, "Transcribe recordings")] : []));
         return;
       }
       pnBody.replaceChildren(...kids(h("div", { class: "nb-pn-tx" }, ...paras.map(([t, text]) => h("p", {},
@@ -288,7 +290,7 @@ export function notebookAudio(opts: {
     }
     if (!docId) { control.replaceChildren(); return; }
     const start = async (cont?: R.Continue) => {
-      try { await opts.beforeStart(); stopAudio(); hideBar(); await R.startRecording(docId!, cont); }
+      try { await R.askToTranscribe(); await opts.beforeStart(); stopAudio(); hideBar(); await R.startRecording(docId!, cont); }
       catch (e) {
         tell((e as Error).name === "NotAllowedError"
           ? (isDesktop ? "Microphone access is turned off for Quiet Time. Turn it on in System Settings → Privacy & Security → Microphone." : "Microphone access was blocked. Allow it in your browser's site settings to record.")

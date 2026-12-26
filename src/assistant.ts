@@ -1,7 +1,8 @@
 // The study assistant: a quiet button in the corner that opens a conversation with Claude, and reminders that
 // step in when you reach the passage you asked about. The model runs in the `assistant` edge function.
 import "./assistant.css";
-import { h } from "./ui";
+import { h, ask } from "./ui";
+import { isDesktop } from "./desktop";
 import { sb } from "./supabase";
 import { formatId, formatRange, splitId, vid, lastVerse, overlaps } from "./books";
 import { pullDocs } from "./store";
@@ -16,6 +17,16 @@ const THREAD_CH_KEY = "qt-ai-thread-ch";   // the chapter a conversation began i
 const chapterKey = () => (ctx.verse_id ? String(Math.floor(ctx.verse_id / 1000)) : "");
 const SPARK = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 3.5c.6 3.9 2.6 5.9 6.5 6.5-3.9.6-5.9 2.6-6.5 6.5-.6-3.9-2.6-5.9-6.5-6.5 3.9-.6 5.9-2.6 6.5-6.5Z" fill="currentColor"/><path d="M18.5 15.5c.25 1.6 1.05 2.4 2.5 2.6-1.45.25-2.25 1.05-2.5 2.6-.25-1.55-1.05-2.35-2.5-2.6 1.45-.2 2.25-1 2.5-2.6Z" fill="currentColor" opacity=".55"/></svg>`;
 const SEND = `<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M10 16V4M4.5 9.5 10 4l5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+// The Mac App Store asks that people agree before anything of theirs goes to an outside AI service. Asked once per person.
+const agreedKey = () => `qt-ai-agreed:${localStorage.getItem("qt-user") ?? ""}`;
+const agreed = () => !isDesktop || localStorage.getItem(agreedKey()) === "1";
+async function agree(): Promise<boolean> {
+  if (agreed()) return true;
+  const yes = await ask("Your study companion is an AI that runs on an outside company’s service, not on this computer. When you ask something, Quiet Time sends that service your question, your name, what you’re reading or writing, your sticky notes, and your saved reminders and memories, so it can answer. It can be wrong; weigh what it says against Scripture.", { ok: "Continue", cancel: "Not now" });
+  if (yes) localStorage.setItem(agreedKey(), "1");
+  return yes;
+}
 
 let ctx: AssistantCtx = { page: "home" };
 let mounted = false;
@@ -191,7 +202,7 @@ export async function askAssistant(text: string) {
 
 async function send() {
   const text = input.value.trim();
-  if (!text || busy) return;
+  if (!text || busy || !(await agree()) || busy) return;
   busy = true;
   if (!localStorage.getItem(THREAD_CH_KEY) && chapterKey()) localStorage.setItem(THREAD_CH_KEY, chapterKey());
   sendBtn.disabled = true;
@@ -250,6 +261,7 @@ async function send() {
 interface StreamOn { text(acc: string): void; tool(label: string): void }
 /** Sends one request and streams the answer through `on`; resolves with the full text. */
 async function streamAnswer(payload: object, on: StreamOn, signal?: AbortSignal): Promise<string> {
+  if (!(await agree())) throw new Error("The study companion is off until you agree to use it.");
   const { data: s } = await sb.auth.getSession();
   const res = await fetch(FN_URL, {
     method: "POST", signal,
@@ -289,6 +301,7 @@ export const askInThread = (thread_id: string, message: string, context: Assista
   streamAnswer({ thread_id, message, context }, on);
 /** A handful of topical tags for a notebook page (generated behind the scenes; nothing is kept server-side). */
 export async function suggestTags(title: string, body: string): Promise<string[]> {
+  if (!agreed()) return []; // happens quietly in the background, so it never asks
   const { data: s } = await sb.auth.getSession();
   const res = await fetch(FN_URL, {
     method: "POST",

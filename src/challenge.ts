@@ -1,10 +1,11 @@
 // The Transcribe challenge: writing out the whole Bible. First what it is, then how long to take: the sun is dragged across the
 // sky from a brisk three months to an unhurried three years, and the page shows what a week of it would be like.
-import { divide, CHAPTERS_TOTAL, NIV_WORDS } from "./retime";
-import { lengthOf, saveChallenge, loadPlan, type Challenge } from "./store";
+import { divide, gathered, orderOf, PLANS, CHAPTERS_TOTAL, NIV_WORDS, type Order } from "./retime";
+import { countComplete, lengthOf, saveChallenge, loadPlan, versionOf, type Challenge } from "./store";
 import { splitId } from "./books";
 import { h, addDays, fmtDate } from "./ui";
 import { isPhone } from "./mobile";
+import { VERSIONS, loadBook, versionInfo, readingVersion } from "./versions";
 import "./challenge.css";
 
 const MIN = 90, MAX = 1096, WPM = 35;
@@ -72,9 +73,9 @@ export async function challengePage(root: HTMLElement, topbar: HTMLElement, curr
         h("dl", { class: "ch-facts" }, fact("66", "books"), fact("1,189", "chapters"), fact("31,086", "verses")),
         h("ol", { class: "ch-points" },
           point("You choose the pace.", "Three months or three years. Every day’s reading is laid out for you."),
-          point("Old and New, side by side.", "Each New Testament book is paired with the part of the Old it speaks to, like Hebrews beside Leviticus."),
+          point("Three ways through.", "Straight from Genesis to Revelation, in the order it happened, or Old and New Testament side by side."),
           point("Every word is checked.", "A slip is marked as you type, so what you finish is a faithful copy."),
-          point("It’s not a race.", "Miss a day and nothing is lost. You can change your dates or stop whenever you like."))));
+          point("It’s not a race.", "Miss a day and nothing is lost. Change your dates, or pause whenever life asks you to."))));
   }
 
   function setup() {
@@ -103,6 +104,23 @@ export async function challengePage(root: HTMLElement, topbar: HTMLElement, curr
     const week = h("div", { class: "ch-week" }), road = h("p", { class: "ch-road" }), m = h("p", { class: "form-msg", role: "alert" });
     const go = h("button", { type: "button", class: "btn-light" }) as HTMLButtonElement;
 
+    // The translation is chosen with the dates, then stays the same until the last verse.
+    let version = current ? versionOf(current) : readingVersion();
+    let order: Order = current ? orderOf(current) : "canonical";
+    const already = h("p", { class: "ch-already", hidden: true });
+    const picks = current
+      ? h("p", { class: "ch-same" }, `You’re writing the ${versionInfo(version).short} on the ${PLANS.find((p) => p.id === order)!.name.toLowerCase()} plan. Both stay the same until you finish.`)
+      : h("div", {}, h("fieldset", { class: "ch-versions" }, h("legend", {}, "Your plan"),
+          h("div", { class: "ch-picks" }, ...PLANS.map((p) => h("label", { class: "ch-pick" },
+            h("input", { type: "radio", name: "plan", value: p.id, checked: p.id === order, onchange: () => { order = p.id; drawn = 0; paint(); } }),
+            h("strong", {}, p.name), h("span", {}, p.about))))),
+        h("fieldset", { class: "ch-versions" }, h("legend", {}, "Your translation"),
+          h("div", { class: "ch-picks" }, ...VERSIONS.map((v) => h("label", { class: "ch-pick" },
+            h("input", { type: "radio", name: "translation", value: v.id, checked: v.id === version, onchange: () => { version = v.id; m.textContent = ""; } }),
+            h("strong", {}, v.short), h("span", {}, v.about)))),
+          h("p", { class: "ch-note" }, "Choose with care: once you begin, neither can be changed. The translation downloads by itself, so you can write anywhere."), already));
+    if (!current) countComplete().then((k) => { if (k) { already.hidden = false; already.textContent = `You’ve already written ${k.toLocaleString()} verses. Choose the version you wrote them in, or the old and new won’t match.`; } });
+
     page.replaceChildren(
       h("header", { class: "ch-top" }, h("h1", {}, current ? "Change your dates" : "How long will you take?"),
         h("p", {}, current ? "Everything you’ve written stays. The whole Bible is divided again over the new dates." : "Drag the sun, or pick the dates yourself.")),
@@ -112,6 +130,7 @@ export async function challengePage(root: HTMLElement, topbar: HTMLElement, curr
           h("label", { class: "ch-date" }, h("span", {}, "Start"), from),
           h("div", { class: "ch-pace", "aria-live": "polite" }, h("p", {}, big, unit), time),
           h("label", { class: "ch-date" }, h("span", {}, "Goal finish"), to)),
+        picks,
         h("div", { class: "ch-go" }, go, current ? h("a", { class: "btn-glass glass", href: "#/challenge" }, "Keep my dates") : h("button", { type: "button", class: "btn-glass glass", onclick: intro }, "Back")), m,
         h("h2", {}, "Your first week"), week, road));
 
@@ -138,14 +157,15 @@ export async function challengePage(root: HTMLElement, topbar: HTMLElement, curr
       go.textContent = current ? "Save my new dates" : start === localISO() ? "Begin today" : `Begin ${fmtDate(start, { weekday: "long", month: "long", day: "numeric" })}`;
       if (drawn === n && week.dataset.s === start) return;
       drawn = n; week.dataset.s = start;
-      const { days } = divide(n);
+      const { days } = divide(n, order);
       week.replaceChildren(...days.slice(0, 7).map((ps, i) => {
         const pages = ps.flatMap((p) => { const a = splitId(p.start_id), z = splitId(p.end_id); return Array.from({ length: z.c - a.c + 1 }, () => (a.b > 39 ? "nt" : "ot")); });
         return h("div", { class: "wk" }, h("div", { class: "wk-pages", "aria-hidden": "true" }, ...pages.map((k, j) => h("i", { class: k, style: `--w:${[92, 100, 84, 96, 78, 100, 88][(i * 3 + j) % 7]}%` }))),
-          h("strong", {}, fmtDate(addDays(start, i), { weekday: "short" })), ...ps.map((p) => h("span", {}, p.label.replace(/(\d)-(\d)/g, "$1–$2"))));
+          h("strong", {}, fmtDate(addDays(start, i), { weekday: "short" })), ...gathered(ps).map((p) => h("span", {}, p.label)));
       }));
-      const when = (b: number) => fmtDate(addDays(start, days.findIndex((ps) => ps.some((p) => splitId(p.start_id).b === b))), { month: "long", ...(n > 330 ? { year: "numeric" } : { day: "numeric" }) });
-      road.replaceChildren("You’d open the Psalms in ".replace("in ", n > 330 ? "in " : "on "), h("b", {}, when(19)), ", Isaiah ", n > 330 ? "in " : "on ", h("b", {}, when(23)), ", and write the last verse on ", h("b", {}, fmtDate(addDays(start, n - 1), LONG)), ".");
+      const when = (b: number) => fmtDate(addDays(start, days.findIndex((ps) => ps.some((p) => splitId(p.start_id).b >= b && (b > 39 || splitId(p.start_id).b === b)))), { month: "long", ...(n > 330 ? { year: "numeric" } : { day: "numeric" }) });
+      const on = n > 330 ? "in " : "on ", woven = order === "chronological";
+      road.replaceChildren(`${woven ? "You’d meet Samuel and David" : "You’d open the Psalms"} ${on}`, h("b", {}, when(woven ? 9 : 19)), woven ? ", the Gospels " : ", Isaiah ", on, h("b", {}, when(woven ? 40 : 23)), ", and write the last verse on ", h("b", {}, fmtDate(addDays(start, n - 1), LONG)), ".");
     }
     let raf = 0, anim = 0;
     const soon = (t?: number) => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => paint(t)); };
@@ -184,8 +204,10 @@ export async function challengePage(root: HTMLElement, topbar: HTMLElement, curr
 
     go.addEventListener("click", async () => {
       go.disabled = true; m.textContent = "";
-      try { await saveChallenge({ start_date: start, end_date: addDays(start, n - 1) }); await loadPlan(); }
-      catch (e: any) { go.disabled = false; m.textContent = navigator.onLine ? e?.message ?? "That couldn’t be saved. Try again." : "You seem to be offline. Connect and try again."; return; }
+      try {
+        if (!current && version !== "niv84") await loadBook(version, 1); // make sure its words can be had before promising a year with them
+        await saveChallenge({ start_date: start, end_date: addDays(start, n - 1), translation: version, plan: order, paused_on: current?.paused_on }, !current); await loadPlan();
+      } catch (e: any) { go.disabled = false; m.textContent = navigator.onLine ? e?.message ?? "That couldn’t be saved. Try again." : "You seem to be offline. Connect and try again."; return; }
       await sunrise(sun.querySelector(".disc")!);
       onSaved();
     });

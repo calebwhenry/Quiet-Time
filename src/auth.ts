@@ -1,8 +1,9 @@
 // Arriving: the first screen anyone sees, creating a profile, logging in, and getting back in with a recovery code.
 // Supabase keeps the session on the device, so someone who has logged in stays logged in until they sign out.
 import { sb } from "./supabase";
-import { useDatabase } from "./idb";
+import { destroy, useDatabase } from "./idb";
 import { h, ask } from "./ui";
+import { SITE } from "./desktop";
 import { dawnStage, wordmark } from "./hero";
 import "./auth.css";
 
@@ -141,7 +142,8 @@ export function welcomePage(root: HTMLElement, onDone: () => void) {
     } },
       switcher("create"),
       field("Name", name), h("div", { class: "field-l" }, h("span", {}, "Birthday"), bday.el),
-      field("Email", email), field("Password · 8 or more characters", peek(pw)), btn, m), name);
+      field("Email", email), field("Password · 8 or more characters", peek(pw)), btn, m,
+      h("a", { class: "auth-policy", href: SITE + "privacy.html", target: "_blank", rel: "noopener" }, "How we handle what you write: privacy policy")), name);
   }
 
   /** The app sends no email, so this code is the only way back in after a forgotten password. */
@@ -196,6 +198,30 @@ export function welcomePage(root: HTMLElement, onDone: () => void) {
       panel));
   root.replaceChildren(stage);
   if (remembered) login(); // they've been here before
+}
+
+/** Delete the account for good: the password again, then one last question. */
+export function deleteAccountCard() {
+  const out = h("p", { class: "small", role: "alert" });
+  const pw = h("input", { type: "password", autocomplete: "current-password", placeholder: "Your password", "aria-label": "Your password", required: true }) as HTMLInputElement;
+  const go = h("button", { type: "submit", class: "primary danger-fill" }, "Delete my account");
+  return h("details", { class: "card" }, h("summary", {}, "Delete account"),
+    h("p", { class: "small" }, "This permanently deletes your profile, notes, notebook, recordings, transcription and challenges, on every device. It can’t be undone. To keep a copy of your writing, export a backup first."),
+    h("form", { class: "row", onsubmit: async (e: Event) => {
+      e.preventDefault();
+      if (!pw.value || !(await ask("Delete your account for good? Everything you’ve written in Quiet Time will be gone.", { ok: "Delete", danger: true }))) return;
+      go.setAttribute("disabled", ""); out.textContent = "Deleting…";
+      const { error } = await sb.functions.invoke("delete-account", { body: { password: pw.value } });
+      pw.value = "";
+      if (error) {
+        const said = await (error as { context?: Response }).context?.json?.().catch(() => null);
+        out.textContent = said?.error ?? "Connect to the internet to delete your account.";
+        go.removeAttribute("disabled"); return;
+      }
+      await destroy();
+      await sb.auth.signOut({ scope: "local" });
+      location.hash = "#/"; location.reload();
+    } }, pw, go), out);
 }
 
 /** Settings: password and recovery code. */

@@ -352,7 +352,7 @@ Deno.serve(async (req) => {
           if (!res.ok) {
             const t = await res.text();
             console.error("anthropic", res.status, t.slice(0, 500));
-            send({ t: "error", d: res.status === 401 ? "The Anthropic API key was rejected. Check the ANTHROPIC_API_KEY secret." : res.status === 429 || res.status === 529 ? "Claude is busy right now. Try again in a moment." : "The assistant couldn't answer just now." });
+            send({ t: "error", d: res.status === 401 ? "The study companion isn’t set up right on the server." : res.status === 429 || res.status === 529 ? "The study companion is busy right now. Try again in a moment." : "The assistant couldn't answer just now." });
             break;
           }
           const blocks: any[] = [];

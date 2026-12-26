@@ -6,7 +6,8 @@
 // transcribed one by one while the sermon is still going; when the recording stops and every part has a
 // transcript, notes are drafted from it. Everything after capture is retried until it succeeds.
 import { sb } from "./supabase";
-import { keepAwake as macAwake } from "./desktop";
+import { isDesktop, keepAwake as macAwake } from "./desktop";
+import { ask } from "./ui";
 
 export const SEG_S = Number(localStorage.getItem("qt-rec-seg") || 300);   // seconds per part
 const BITRATE = 24_000;
@@ -232,6 +233,19 @@ async function createCloudRow(r: LocalRec) {
   return !error;
 }
 
+// As with the companion, the Mac App Store asks that people agree before a recording goes to an outside AI service. Asked once
+// per person; saying no keeps recordings in their own account and nowhere else.
+const sendKey = () => `qt-transcribe:${localStorage.getItem("qt-user") ?? ""}`;
+export const transcribing = () => !isDesktop || localStorage.getItem(sendKey()) === "1";
+export async function allowTranscribing(yes: boolean) {
+  localStorage.setItem(sendKey(), yes ? "1" : "0");
+  if (yes) for (const r of await allRecs()) process(r.id);
+}
+export async function askToTranscribe() {
+  if (!isDesktop || localStorage.getItem(sendKey()) !== null) return;
+  await allowTranscribing(await ask("Turn recordings into text? To write out what’s said, Quiet Time sends the recording to an outside company’s AI service. If you ask for notes, the transcript and the page’s notes go to one too. Ask before you record other people.", { ok: "Record and transcribe", cancel: "Record only" }));
+}
+
 const running = new Map<string, Promise<void>>();
 const lastError = new Map<string, string>();
 /** Upload, transcribe and draft whatever this recording still needs. Safe to call any time. */
@@ -266,7 +280,7 @@ async function step(recId: string) {
   const { data: segs, error } = await sb.from("recording_segments").select("idx,status").eq("recording_id", recId).order("idx");
   if (error) throw new Error(error.message);
   for (const s of segs ?? []) {
-    if (s.status === "done") continue;
+    if (s.status === "done" || !transcribing()) continue;
     await callFn({ mode: "transcribe", recording_id: recId, idx: s.idx });
     emit();
   }

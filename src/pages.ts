@@ -1,12 +1,15 @@
 import { sb } from "./supabase";
-import { allDocs, newDoc, getTx, todayDay, flush, saveTx, saveDoc, loadProfile, saveProfile, type Plan, type DocRec, type TxRec } from "./store";
+import { allDocs, newDoc, getTx, todayDay, flush, saveTx, saveDoc, loadProfile, saveProfile, versionOf, type Plan, type DocRec, type TxRec } from "./store";
 import * as idb from "./idb";
+import { dropVersion, keepVersion, shelf, versionInfo, VERSIONS, type Version } from "./versions";
 import { verseIdsInRange, parseRefs, BOOK_NAMES, splitId, formatRange } from "./books";
 import { h, fmtDate, addDays, ask } from "./ui";
-import { isDesktop, saveText } from "./desktop";
+import { isDesktop, saveText, SITE } from "./desktop";
 import { shell } from "./home";
-import { securityCard, birthdayField, ageOn, MIN_AGE } from "./auth";
+import { allowTranscribing, transcribing } from "./recorder";
+import { securityCard, deleteAccountCard, birthdayField, ageOn, MIN_AGE } from "./auth";
 import SEGMENTS from "./data/segments.json";
+import { gathered, orderOf, PLANS, seasonOf } from "./retime";
 import { importLayout, loadLayout } from "./layout";
 import { moveSermonsToNotebook } from "./lessons";
 import { docEditor, noteCard, searchNotes, bookOptions, refsText } from "./notes";
@@ -49,20 +52,20 @@ export function planPage(root: HTMLElement, plan: Plan | null) {
   const blocks: HTMLElement[] = [];
   let d = 1;
   for (const s of segs) {
-    const ot = s.ot.map((b: number) => BOOK_NAMES[b - 1]), nt = s.nt.map((b: number) => BOOK_NAMES[b - 1]);
+    const season = seasonOf(s);
     const days = [];
     for (let k = d; k < d + s.days; k++) {
       days.push(h("li", { class: k === today ? "today" : "" }, h("a", { href: `#/day/${k}` },
         h("span", { class: "muted" }, `Day ${k} · ${fmtDate(addDays(plan.start_date, k - 1), { month: "short", day: "numeric" })}`), " ",
-        plan.days[k - 1].map((p) => p.label).join("; "))));
+        gathered(plan.days[k - 1]).map((p) => p.label).join("; "))));
     }
     blocks.push(h("details", { class: "card seg", open: today >= d && today < d + s.days },
-      h("summary", {}, h("strong", {}, `${ot[0]}${ot.length > 1 ? "–" + ot[ot.length - 1] : ""}`), " with ", nt.join(", "),
+      h("summary", {}, h("strong", {}, season.title), season.with ? ` with ${season.with}` : null,
         h("span", { class: "muted small" }, ` · Days ${d}–${d + s.days - 1}`)),
       h("p", { class: "small" }, s.rationale), h("ol", { class: "days" }, ...days)));
     d += s.days;
   }
-  shell(root, plan.title, h("p", { class: "muted" }, `${fmtDate(plan.start_date)} to ${fmtDate(plan.end_date)}`), ...blocks);
+  shell(root, "Your plan", h("p", { class: "muted" }, `${PLANS.find((p) => p.id === orderOf(plan))!.name} · ${fmtDate(plan.start_date, { month: "long", day: "numeric", year: "numeric" })} to ${fmtDate(plan.end_date, { month: "long", day: "numeric", year: "numeric" })}`), ...blocks);
 }
 
 // ---------- Backup ----------
@@ -211,8 +214,28 @@ export function settingsPage(root: HTMLElement, plan: Plan | null) {
       catch { whoMsg.textContent = navigator.onLine ? "That couldn’t be saved. Try again." : "You seem to be offline. Connect and try again."; }
     } }, h("label", {}, h("span", {}, "Name"), nameIn), h("div", {}, h("span", {}, "Birthday"), bdaySlot), h("button", { type: "submit" }, "Save")), whoMsg);
 
+  // ---------- Bible versions on this device ----------
+  const list = h("div", { class: "versions-list" });
+  const paintVersions = async () => {
+    const rows = await Promise.all(VERSIONS.map(async ({ id }) => ({ id, s: await shelf(id) })));
+    list.replaceChildren(...rows.map(({ id, s }) => {
+      const inUse = !!plan && versionOf(plan) === id, ready = s.kept && s.books >= 66, name = versionInfo(id).short;
+      return h("div", {}, h("div", {}, h("strong", {}, name),
+          h("span", { class: "small muted", role: "status" }, s.working ? `Downloading, ${s.books} of 66 books` : s.problem ? s.problem : ready ? (inUse ? "On this device, kept for your challenge" : "On this device") : s.kept ? `${s.books} of 66 books` : "Not downloaded")),
+        s.working ? null : ready ? (inUse ? null : h("button", { type: "button", class: "small", "aria-label": `Remove ${name}`, onclick: () => remove(id) }, "Remove"))
+          : h("button", { type: "button", class: "small", "aria-label": `Download ${name}`, onclick: () => { keepVersion(id); } }, s.kept ? "Try again" : "Download"));
+    }));
+  };
+  const remove = async (id: Version) => {
+    if (await ask(`Remove the ${versionInfo(id).short} from this device? You can still read it with a connection, and download it again whenever you like.`, { ok: "Remove download", danger: true })) await dropVersion(id);
+  };
+  const onVersions = () => { if (list.isConnected) paintVersions(); else window.removeEventListener("qt-versions", onVersions); };
+  paintVersions().then(() => window.addEventListener("qt-versions", onVersions));
+  const versionsCard = h("section", { class: "card" }, h("h3", {}, "Bible versions"),
+    h("p", { class: "small" }, "A downloaded version opens without a connection. NIV 2011 and NASB 1995 need to go online at least once every 30 days to stay available."), list);
+
   shell(root, "Settings",
-    profileCard,
+    profileCard, versionsCard,
     h("section", { class: "card" }, h("h3", {}, "Export"),
       h("p", { class: "small" }, "Download everything you have written: your transcription in canonical order, sticky notes and notebook pages. Keep a copy somewhere other than this app."),
       h("div", { class: "row" }, h("button", { class: "primary", onclick: exportJson }, "Full backup (JSON)"), h("button", { onclick: exportMd }, "Readable copy (Markdown)"))),
@@ -221,6 +244,7 @@ export function settingsPage(root: HTMLElement, plan: Plan | null) {
       h("div", { class: "row" }, file, h("button", { onclick: restore }, "Restore"))),
     layoutCard,
     status,
+    isDesktop ? transcribeCard() : null,
     h("section", { class: "card desktop-only" }, h("h3", {}, "Keyboard"),
       h("ul", { class: "small" },
         h("li", {}, "Enter: next verse · Shift-Enter: line break (poetry)"),
@@ -228,7 +252,19 @@ export function settingsPage(root: HTMLElement, plan: Plan | null) {
         h("li", {}, "Option-E: jump to the first error · Option-N: new note · Option-T or Esc: back to typing"))),
     securityCard(),
     h("section", { class: "card" }, h("h3", {}, "Account"),
-      h("button", { onclick: async () => { await flush(); await sb.auth.signOut(); location.hash = "#/"; location.reload(); } }, "Sign out")));
+      h("button", { onclick: async () => { await flush(); await sb.auth.signOut(); location.hash = "#/"; location.reload(); } }, "Sign out")),
+    deleteAccountCard(),
+    h("p", { class: "small muted" }, h("a", { href: SITE + "privacy.html", target: "_blank", rel: "noopener", style: "text-decoration:underline" }, "Privacy policy"), " · ",
+      h("a", { href: SITE + "support.html", target: "_blank", rel: "noopener", style: "text-decoration:underline" }, "Help and support")));
+}
+
+/** The Mac app asks before recordings leave for an outside service; the answer can be changed here. */
+function transcribeCard() {
+  const box = h("input", { type: "checkbox", onchange: () => { allowTranscribing(box.checked); } }) as HTMLInputElement;
+  box.checked = transcribing();
+  return h("section", { class: "card" }, h("h3", {}, "Recordings"),
+    h("label", { class: "row" }, box, h("span", {}, "Transcribe recordings")),
+    h("p", { class: "small" }, "Notebook recordings are sent to an outside company’s AI service to be written out. When you ask for notes, the transcript and the page’s notes are sent too. Turned off, recordings are only saved to your account."));
 }
 
 export { formatRange };

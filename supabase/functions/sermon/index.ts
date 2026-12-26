@@ -153,7 +153,7 @@ async function draft(sb: SupabaseClient, recIds: string[], page: { title?: strin
   });
   if (!res.ok) {
     console.error("draft", res.status, (await res.text()).slice(0, 400));
-    return json({ error: res.status === 429 || res.status === 529 ? "Claude is busy right now; try again in a moment." : `Drafting failed (${res.status}).` }, 502);
+    return json({ error: res.status === 429 || res.status === 529 ? "The study companion is busy right now; try again in a moment." : `Drafting failed (${res.status}).` }, 502);
   }
   const d = await res.json();
   const out = (d.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("");

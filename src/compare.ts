@@ -50,7 +50,7 @@ export function tokenize(s: string): Token[] {
   const out: Token[] = [];
   for (const m of s.matchAll(TOKEN_RE)) {
     const raw = m[0];
-    if (/^\s+$/.test(raw)) continue;
+    if (/^\s+$/.test(raw) || raw === "*") continue; // the NASB stars some verbs for the reader; nobody has to type that
     const start = m.index!;
     out.push({ raw, norm: normalizeToken(raw), start, end: start + raw.length });
   }
