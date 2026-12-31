@@ -7,7 +7,7 @@ vi.mock("./idb", () => ({
 }));
 vi.mock("./supabase", () => ({ sb: { functions: { invoke: (...a: any[]) => invoke(...a) } } }));
 import { showLayout, titlesBefore } from "./layout";
-import { asVersion, dropVersion, keepVersion, loadBook, shelf } from "./versions";
+import { asVersion, dropVersion, keepVersion, KEEPABLE, loadBook, loadText, shelf } from "./versions";
 
 const rec = (b: number, days = 0) => ({ verses: [{ id: b * 1_000_000 + 1001, text: "Made-up words." }], layout: { [`${b}/1`]: [[1, 0, "h", "A title"]] }, copyright: "©", reads: [], fetched_at: new Date(Date.now() - days * 86_400_000).toISOString() });
 beforeAll(() => { vi.stubGlobal("navigator", { onLine: true }); vi.stubGlobal("window", { dispatchEvent: () => true }); });
@@ -20,6 +20,14 @@ describe("Bible versions", () => {
     await loadBook("niv11", 1); await loadBook("niv11", 1);
     expect(invoke).toHaveBeenCalledTimes(1);
     expect(titlesBefore(1001001)).toEqual([]); showLayout("niv11"); expect(titlesBefore(1001001)[0][3]).toBe("A title");
+  });
+  it("reads the ESV a chapter at a time and keeps none of it", async () => {
+    expect(KEEPABLE.map((v) => v.id)).not.toContain("esv");
+    await loadText("esv", 1, 1); await loadText("esv", 1, 1);
+    expect(invoke.mock.calls.map((c) => c[1].body)).toEqual([{ version: "esv", book: 1, chapter: 1 }]);
+    showLayout("esv"); expect(titlesBefore(1001001)[0][3]).toBe("A title");
+    await loadText("esv", 2, 1); expect(titlesBefore(1001001)).toEqual([]);
+    await keepVersion("esv"); expect(kv.size).toBe(0);
   });
   it("keeps a psalm's title and sets its superscription apart", async () => {
     kv.set("bible:nasb95:19", { ...rec(19), layout: { "19/3": [[1, 0, "h", "PSALM 3"], [1, 0, "h", "A title"], [1, 0, "h", "Of someone"], [1, 0, "l", 1]] } });

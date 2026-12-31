@@ -400,5 +400,6 @@
 .bb-pill select { border: 0; box-shadow: none; background-color: transparent; border-radius: 99px; } .bb-pill .bb-book { border-radius: 99px 0 0 99px; padding-left: 1rem; } .bb-pill .bb-chap { border-radius: 0 99px 99px 0; border-left: 1px solid var(--line); }
 .pane-bar .bb-ver { width: auto; min-width: 0; min-height: 34px; padding: .25rem 1.7rem .25rem .8rem; border-radius: 99px; font: 500 .85rem var(--sans); background-color: var(--panel); }
 .bb-rights { font-size: 12px; line-height: 1.5; color: var(--muted); margin: 2.2rem 0 0; }
+.bb-rights a { text-decoration: underline; }
 .ref-rights { font-size: 10.5px; line-height: 1.4; color: var(--muted); margin: 0; padding: .4rem 1.2rem; border-top: 1px solid var(--line); }
 .versions-list { display: grid; gap: .9rem; margin: .4rem 0 .9rem; } .versions-list > div { display: flex; align-items: center; gap: 1rem; } .versions-list > div > div { flex: 1; min-width: 0; display: grid; gap: .1rem; }

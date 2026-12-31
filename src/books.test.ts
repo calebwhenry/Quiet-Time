@@ -19,7 +19,7 @@ describe("refs", () => {
     expect(verseIdsInRange(40017020, 40017022)).toEqual([40017020, 40017022]);
   });
   // The counts are those of the books as API.Bible sends them.
-  it.each([["niv84", 31086], ["niv11", 31087], ["nasb95", 31103], ["nlt", 31064], ["csb", 31087], ["kjv", 31102]] as const)("has every verse of the %s once", (v, n) => {
+  it.each([["niv84", 31086], ["niv11", 31087], ["nasb95", 31103], ["nlt", 31064], ["csb", 31087], ["kjv", 31102], ["esv", 31087]] as const)("has every verse of the %s once", (v, n) => {
     const ids = verseIdsInRange(1001001, 66022021, v);
     expect(ids.length).toBe(n); expect(new Set(ids).size).toBe(n); expect(versesIn(v)).toBe(n);
   });

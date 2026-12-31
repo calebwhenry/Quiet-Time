@@ -16,6 +16,7 @@ let pending: Promise<boolean> | null = null;
 const others: Record<string, Layout> = {};
 let showing = "niv84";
 export const layoutFor = (version: string, part: Layout) => { Object.assign((others[version] ??= {}), Object.fromEntries(Object.entries(part).map(([k, m]) => [k, psalm(k, m)]))); };
+export const forgetLayout = (version: string) => { delete others[version]; };
 /** The NASB heads each psalm with its number, which the page already shows, and gives its superscription as one more title. */
 function psalm(key: string, marks: Mark[]): Mark[] {
   const number = (m: Mark) => m[2] === "h" && /^PSALM \d+$/.test(String(m[3]));

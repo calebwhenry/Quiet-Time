@@ -5,7 +5,7 @@ import { topbar } from "./home";
 import { BOOK_NAMES, CHAPTERS, vid, splitId, lastVerse, numberIn, verseIdsInRange, parseRefs, findRefs, type Ref } from "./books";
 import { getVerses, allDocs, saveDoc, newDoc, type DocRec, type Plan } from "./store";
 import { loadNames } from "./people";
-import { asVersion, loadBook, readingVersion, setReadingVersion, versionInfo, VERSIONS } from "./versions";
+import { asVersion, loadText, readingVersion, setReadingVersion, versionInfo, VERSIONS } from "./versions";
 import { showLayout, loadLayout, beforeVerse, breakVerse, isPoetry } from "./layout";
 import { loadPlaces, linkedText, openMapOverlay, openMapDocked, eraForVerse } from "./places";
 import { loadChapter, tokenize, linksFor, diffMarks, wordNodes, layoutInterlinear, openWordCard, showDiffTip, hideDiffTip, loadFonts, type ILChapter } from "./interlinear";
@@ -275,9 +275,9 @@ async function biblePane(plan: Plan | null, onClose: (() => void) | null, onPlac
     if (!text.childElementCount) text.append(h("p", { class: "muted" }, "Loading…"));
     let trouble = "";
     const v0 = version, verses = await getVerses(s, e, ids.length, v0).catch((err) => { trouble = err?.message ?? ""; return new Map(); });
-    const notice = v0 === "niv84" ? versionInfo(v0).name : (await loadBook(v0, p.b).catch(() => null))?.copyright || versionInfo(v0).name;
+    const notice = v0 === "niv84" ? versionInfo(v0).name : (await loadText(v0, p.b, p.c).catch(() => null))?.copyright || versionInfo(v0).name;
     if (my !== token) return;
-    rights.textContent = verses.size ? notice : "";
+    rights.replaceChildren(...(verses.size ? [notice, ...(v0 === "esv" ? [" ", h("a", { href: "https://www.esv.org", target: "_blank", rel: "noopener" }, "www.esv.org")] : [])] : []));
     if (!verses.size) { text.replaceChildren(h("p", { class: "muted" }, trouble || (navigator.onLine ? "This chapter couldn’t be loaded." : "You’re offline and this chapter isn’t saved on this device yet."))); return; }
     ilData = v0 === "niv84" ? await loadChapter(p.b, p.c) : null;
     if (my !== token) return;

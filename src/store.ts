@@ -7,7 +7,7 @@
 import * as idb from "./idb";
 import { divide, orderOf } from "./retime";
 import { sb } from "./supabase";
-import { asVersion, countReading, inChapter, loadBook, type Version } from "./versions";
+import { asVersion, countReading, inChapter, loadBook, loadText, versionInfo, type Version } from "./versions";
 import { endIn, splitId } from "./books";
 
 export type TxStatus = "draft" | "complete" | "unverified";
@@ -340,6 +340,10 @@ export async function flush(): Promise<void> {
 export async function getVerses(s: number, e: number, expected: number, version: Version = "niv84"): Promise<Map<number, Verse>> {
   if (version !== "niv84") {
     const out = new Map<number, Verse>(), a = splitId(s), z = splitId(e);
+    if (versionInfo(version).online) { // a chapter at a time
+      const rec = await loadText(version, a.b, a.c);
+      return new Map(inChapter(rec, s, endIn(e, version)).map((v) => [v.id, v]));
+    }
     for (let b = a.b; b <= z.b; b++) {
       const rec = await loadBook(version, b);
       for (const v of inChapter(rec, s, endIn(e, version))) out.set(v.id, v);
@@ -390,7 +394,7 @@ export interface Challenge { start_date: string; end_date: string; translation?:
   plan?: string | null;
   /** The local day it was paused. Until it's taken up again, that day is "today". */
   paused_on?: string | null }
-export const versionOf = (p: { translation?: string | null } | null): Version => asVersion(p?.translation);
+export const versionOf = (p: { translation?: string | null } | null): Version => { const v = asVersion(p?.translation); return versionInfo(v).online ? "niv84" : v; };
 let accepted = false;
 /** Known as soon as loadPlan has run: decides whether Transcribe is offered at all. */
 export const hasChallenge = () => accepted;

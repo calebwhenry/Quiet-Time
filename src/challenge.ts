@@ -5,7 +5,7 @@ import { countComplete, lengthOf, saveChallenge, loadPlan, versionOf, type Chall
 import { splitId } from "./books";
 import { h, addDays, fmtDate } from "./ui";
 import { isPhone } from "./mobile";
-import { VERSIONS, loadBook, versionInfo, readingVersion } from "./versions";
+import { KEEPABLE, loadBook, versionInfo, readingVersion } from "./versions";
 import "./challenge.css";
 
 const WPM = 35;
@@ -120,7 +120,7 @@ export async function challengePage(root: HTMLElement, topbar: HTMLElement, curr
     const go = h("button", { type: "button", class: "btn-light" }) as HTMLButtonElement;
 
     // The translation is chosen with the dates, then stays the same until the last verse.
-    let version = current ? versionOf(current) : readingVersion();
+    let version = current ? versionOf(current) : versionInfo(readingVersion()).online ? "niv84" : readingVersion();
     const already = h("p", { class: "ch-already", hidden: true });
     const picks = current
       ? h("p", { class: "ch-same" }, `You’re writing ${order === "gospels" ? `the Gospels in the ${versionInfo(version).short}` : `the ${versionInfo(version).short} on the ${PLANS.find((p) => p.id === order)!.name.toLowerCase()} plan`}. Both stay the same until you finish.`)
@@ -129,7 +129,7 @@ export async function challengePage(root: HTMLElement, topbar: HTMLElement, curr
             h("input", { type: "radio", name: "plan", value: p.id, checked: p.id === order, onchange: () => pick(p.id) }),
             h("strong", {}, p.name), h("span", {}, p.about))))),
         h("fieldset", { class: "ch-versions" }, h("legend", {}, "Your translation"),
-          h("div", { class: "ch-picks" }, ...VERSIONS.map((v) => h("label", { class: "ch-pick" },
+          h("div", { class: "ch-picks" }, ...KEEPABLE.map((v) => h("label", { class: "ch-pick" },
             h("input", { type: "radio", name: "translation", value: v.id, checked: v.id === version, onchange: () => { version = v.id; m.textContent = ""; } }),
             h("strong", {}, v.short), h("span", {}, v.about)))),
           h("p", { class: "ch-note" }, "Choose with care: once you begin, neither can be changed. The translation downloads by itself, so you can write anywhere."), already));

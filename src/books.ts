@@ -56,7 +56,7 @@ export function stepChapter({ b, c }: { b: number; c: number }, d: 1 | -1): { b:
 
 const JOHN15 = 64001015, REV12_18 = 66012018;
 /** Verses other editions have that the NIV 1984 leaves out or counts differently. */
-const MORE: Record<string, Set<number>> = { niv11: new Set([JOHN15]), nasb95: new Set([...OMITTED, JOHN15]), nlt: new Set([JOHN15, REV12_18]), csb: new Set([JOHN15, REV12_18]), kjv: OMITTED };
+const MORE: Record<string, Set<number>> = { niv11: new Set([JOHN15]), nasb95: new Set([...OMITTED, JOHN15]), nlt: new Set([JOHN15, REV12_18]), csb: new Set([JOHN15, REV12_18]), kjv: OMITTED, esv: new Set([JOHN15]) };
 /** The NLT runs these census verses together with the one before each (Numbers 1:20–21, 2:3–4 and so on). */
 const JOINED = [21, 23, 25, 27, 29, 31, 33, 35, 37, 39, 41, 43].map((v) => 4001000 + v).concat([4, 6, 8, 11, 13, 15, 19, 21, 23, 26, 28, 30].map((v) => 4002000 + v));
 /** Verses the NIV 1984 has that others don't. The CSB ends 2 Corinthians at 13:13, with the same words. */

@@ -1,7 +1,7 @@
 import { sb } from "./supabase";
 import { allDocs, newDoc, getTx, todayDay, flush, saveTx, saveDoc, loadProfile, saveProfile, versionOf, type Plan, type DocRec, type TxRec } from "./store";
 import * as idb from "./idb";
-import { dropVersion, keepVersion, shelf, versionInfo, VERSIONS, type Version } from "./versions";
+import { dropVersion, keepVersion, shelf, versionInfo, KEEPABLE, type Version } from "./versions";
 import { verseIdsInRange, parseRefs, BOOK_NAMES, splitId, formatRange } from "./books";
 import { h, fmtDate, addDays, ask } from "./ui";
 import { isDesktop, saveText, SITE } from "./desktop";
@@ -217,7 +217,7 @@ export function settingsPage(root: HTMLElement, plan: Plan | null) {
   // ---------- Bible versions on this device ----------
   const list = h("div", { class: "versions-list" });
   const paintVersions = async () => {
-    const rows = await Promise.all(VERSIONS.map(async ({ id }) => ({ id, s: await shelf(id) })));
+    const rows = await Promise.all(KEEPABLE.map(async ({ id }) => ({ id, s: await shelf(id) })));
     list.replaceChildren(...rows.map(({ id, s }) => {
       const inUse = !!plan && versionOf(plan) === id, ready = s.kept && s.books >= 66, name = versionInfo(id).short;
       return h("div", {}, h("div", {}, h("strong", {}, name),
@@ -232,7 +232,7 @@ export function settingsPage(root: HTMLElement, plan: Plan | null) {
   const onVersions = () => { if (list.isConnected) paintVersions(); else window.removeEventListener("qt-versions", onVersions); };
   paintVersions().then(() => window.addEventListener("qt-versions", onVersions));
   const versionsCard = h("section", { class: "card" }, h("h3", {}, "Bible versions"),
-    h("p", { class: "small" }, "A downloaded version opens without a connection. All but the NIV 1984 need to go online at least once every 30 days to stay available."), list);
+    h("p", { class: "small" }, "A downloaded version opens without a connection. All but the NIV 1984 need to go online at least once every 30 days to stay available. The ESV can only be read online."), list);
 
   shell(root, "Settings",
     profileCard, versionsCard,
