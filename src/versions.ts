@@ -6,13 +6,18 @@ import { sb } from "./supabase";
 import { splitId } from "./books";
 import { layoutFor, type Layout } from "./layout";
 
-export type Version = "niv84" | "niv11" | "nasb95";
+export type Version = "niv84" | "niv11" | "nasb95" | "nlt" | "csb" | "kjv";
 export const VERSIONS: { id: Version; short: string; name: string; about: string }[] = [
   { id: "niv84", short: "NIV 1984", name: "New International Version · 1984", about: "Clear and familiar, in its earlier wording." },
   { id: "niv11", short: "NIV 2011", name: "New International Version · 2011", about: "The NIV in print today." },
   { id: "nasb95", short: "NASB 1995", name: "New American Standard Bible · 1995", about: "Closer to the original, word for word." },
+  { id: "nlt", short: "NLT", name: "New Living Translation", about: "Warm, everyday English, thought for thought." },
+  { id: "csb", short: "CSB", name: "Christian Standard Bible", about: "Faithful to the original, and easy to read." },
+  { id: "kjv", short: "KJV", name: "King James Version", about: "The classic English Bible, in its old and stately words." },
 ];
 /** Anything missing or unknown is the NIV 1984, the only one there used to be. */
+/** The ones whose verses have been checked one by one, so that a day can be finished in them. */
+export const WRITABLE = VERSIONS.filter((v) => ["niv84", "niv11", "nasb95"].includes(v.id));
 export const asVersion = (v: unknown): Version => VERSIONS.find((x) => x.id === v)?.id ?? "niv84";
 export const versionInfo = (v: Version) => VERSIONS.find((x) => x.id === v)!;
 const KEY = "qt-version";

@@ -1,6 +1,7 @@
 // Bible versions other than the NIV 1984, from API.Bible (https://rest.api.bible).
-// The key lives only in the API_BIBLE_KEY secret: no app, page or repository ever holds it. A book is fetched once, kept
-// in `bible_texts` and shared by every member, so many readers cost no more of the monthly allowance than one.
+// The keys live only in the API_BIBLE_KEY and API_BIBLE_KEY_2 secrets (each opens some of the versions): no app, page or
+// repository ever holds them. A book is fetched once, kept in `bible_texts` and shared by every member, so many readers
+// cost no more of the monthly allowance than one.
 // API.Bible asks that kept copies are refreshed at least every 30 days: a copy older than REFRESH days is fetched again
 // the next time someone asks for it, and one older than 30 days is never handed out.
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -8,7 +9,10 @@ import { parse, pieces, USFM, type Mark, type Verse } from "./parse.ts";
 import structure from "./structure.json" with { type: "json" };
 
 const API = "https://rest.api.bible/v1";
-const VERSIONS: Record<string, string> = { niv11: "78a9f6124f344018-01", nasb95: "b8ee27bcd1cae43a-01" };
+const VERSIONS: Record<string, { id: string; key: string }> = {
+  niv11: { id: "78a9f6124f344018-01", key: "API_BIBLE_KEY" }, nasb95: { id: "b8ee27bcd1cae43a-01", key: "API_BIBLE_KEY" },
+  nlt: { id: "d6e14a625393b4da-01", key: "API_BIBLE_KEY_2" }, csb: { id: "a556c5305ee15c3f-01", key: "API_BIBLE_KEY_2" }, kjv: { id: "a6aee10bb058511c-02", key: "API_BIBLE_KEY_2" },
+};
 const DAY = 86_400_000, REFRESH = 13, LIMIT = 30;
 const READING = 3; // raise it when parse.ts changes, and kept books are read again
 
@@ -32,7 +36,7 @@ async function fetchBook(version: string, book: number, key: string): Promise<Bo
     while (next < parts.length) {
       const i = next++, [a, z] = parts[i];
       const q = new URLSearchParams({ "content-type": "json", "include-notes": "false", "include-titles": "true", "include-chapter-numbers": "false", "include-verse-numbers": "true", "include-verse-spans": "false" });
-      const r = await fetch(`${API}/bibles/${VERSIONS[version]}/passages/${a === z ? `${code}.${a}` : `${code}.${a}-${code}.${z}`}?${q}`, { headers: { "api-key": key }, signal: AbortSignal.timeout(40_000) });
+      const r = await fetch(`${API}/bibles/${VERSIONS[version].id}/passages/${a === z ? `${code}.${a}` : `${code}.${a}-${code}.${z}`}?${q}`, { headers: { "api-key": key }, signal: AbortSignal.timeout(40_000) });
       if (!r.ok) { await r.body?.cancel(); throw new Error(`API.Bible answered ${r.status}`); }
       got[i] = await r.json();
     }
@@ -46,10 +50,10 @@ async function fetchBook(version: string, book: number, key: string): Promise<Bo
     if (meta?.fumsToken) out.reads.push([...parts[i], String(meta.fumsToken)]);
   });
   console.log(version, code, JSON.stringify(styles));
-  // Never keep half a book: every chapter must be there, and end where it should (give or take a verse numbered differently).
+  // Never keep half a book: every chapter must be there, and end where it should (give or take verses numbered differently or run together).
   const last = new Map<number, number>();
   for (const v of out.verses) last.set(Math.floor(v.id / 1000) % 1000, v.id % 1000);
-  structure.chapters[book - 1].forEach((n, i) => { if ((last.get(i + 1) ?? 0) < n - 1) throw new Error(`${code} ${i + 1} came back incomplete`); });
+  structure.chapters[book - 1].forEach((n, i) => { if ((last.get(i + 1) ?? 0) < n - 3) throw new Error(`${code} ${i + 1} came back incomplete`); });
   return out;
 }
 
@@ -62,7 +66,7 @@ Deno.serve(async (req) => {
   if (member !== true) return json({ error: "Log in again to open this version." }, 401);
 
   const body = await req.json().catch(() => ({})), version = String(body?.version ?? ""), book = Number(body?.book);
-  if (!(version in VERSIONS) || !Number.isInteger(book) || book < 1 || book > 66) return json({ error: "That book isn’t available." }, 400);
+  if (!Object.hasOwn(VERSIONS, version) || !Number.isInteger(book) || book < 1 || book > 66) return json({ error: "That book isn’t available." }, 400);
 
   const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
   const { data: kept } = await admin.from("bible_texts").select("data,fetched_at").eq("version", version).eq("book", book).maybeSingle();
@@ -70,7 +74,7 @@ Deno.serve(async (req) => {
   const reply = (data: Book, fetched_at: string) => json({ version, book, fetched_at, ...data });
   if (kept && age < REFRESH && (kept.data as Book).reading === READING) return reply(kept.data as Book, kept.fetched_at);
 
-  const key = Deno.env.get("API_BIBLE_KEY");
+  const key = Deno.env.get(VERSIONS[version].key);
   if (key) {
     try {
       const data = await fetchBook(version, book, key), fetched_at = new Date().toISOString();

@@ -232,7 +232,7 @@ export function settingsPage(root: HTMLElement, plan: Plan | null) {
   const onVersions = () => { if (list.isConnected) paintVersions(); else window.removeEventListener("qt-versions", onVersions); };
   paintVersions().then(() => window.addEventListener("qt-versions", onVersions));
   const versionsCard = h("section", { class: "card" }, h("h3", {}, "Bible versions"),
-    h("p", { class: "small" }, "A downloaded version opens without a connection. NIV 2011 and NASB 1995 need to go online at least once every 30 days to stay available."), list);
+    h("p", { class: "small" }, "A downloaded version opens without a connection. All but the NIV 1984 need to go online at least once every 30 days to stay available."), list);
 
   shell(root, "Settings",
     profileCard, versionsCard,
