@@ -214,7 +214,7 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
       const backdrop = h("div", { class: "backdrop", "aria-hidden": "true" });
       const hint = h("div", { class: "hint" });
       const row = h("div", { class: "verse", "data-id": String(id) },
-        h("button", { class: "vnum", tabindex: "-1", title: formatId(id), onclick: () => ta.focus() }, String(v)),
+        h("button", { class: "vnum", tabindex: "-1", title: formatId(id), onclick: () => ta.focus() }, numberIn(id, version)),
         h("div", { class: "field" }, backdrop, ta), hint);
       txPanel.append(row);
       const ctl: VerseCtl = { id, source, rec, ta, backdrop, hint, row, composing: false, firstError: -1 };
