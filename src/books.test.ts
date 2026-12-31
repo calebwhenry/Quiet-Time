@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseRefs, formatRange, verseIdsInRange } from "./books";
+import { endIn, numberIn, parseRefs, formatRange, verseIdsInRange, versesIn } from "./books";
 describe("refs", () => {
   it("parses common forms", () => {
     expect(parseRefs("Gen 1:1-3")).toEqual([{ s: 1001001, e: 1001003 }]);
@@ -17,6 +17,19 @@ describe("refs", () => {
   });
   it("skips NIV-omitted verses", () => {
     expect(verseIdsInRange(40017020, 40017022)).toEqual([40017020, 40017022]);
+  });
+  // The counts are those of the books as API.Bible sends them.
+  it.each([["niv84", 31086], ["niv11", 31087], ["nasb95", 31103], ["nlt", 31064], ["csb", 31087], ["kjv", 31102]] as const)("has every verse of the %s once", (v, n) => {
+    const ids = verseIdsInRange(1001001, 66022021, v);
+    expect(ids.length).toBe(n); expect(new Set(ids).size).toBe(n); expect(versesIn(v)).toBe(n);
+  });
+  it("knows where versions number verses differently", () => {
+    expect(verseIdsInRange(4001019, 4001023, "nlt")).toEqual([4001019, 4001020, 4001022]);
+    expect([numberIn(4001020, "nlt"), numberIn(4001020, "kjv"), numberIn(4001019, "nlt")]).toEqual(["20–21", "20", "19"]);
+    expect(endIn(66012017, "csb")).toBe(66012018); expect(endIn(66012017, "kjv")).toBe(66012017); expect(endIn(66012016, "csb")).toBe(66012016);
+    expect(verseIdsInRange(47013012, 47013014, "csb")).toEqual([47013012, 47013013]);
+    expect(verseIdsInRange(66012001, 66013018, "nlt").length).toBe(36);
+    expect(verseIdsInRange(40017001, 40017027, "kjv")).toContain(40017021);
   });
 });
 

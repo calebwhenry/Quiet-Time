@@ -16,8 +16,6 @@ export const VERSIONS: { id: Version; short: string; name: string; about: string
   { id: "kjv", short: "KJV", name: "King James Version", about: "The classic English Bible, in its old and stately words." },
 ];
 /** Anything missing or unknown is the NIV 1984, the only one there used to be. */
-/** The ones whose verses have been checked one by one, so that a day can be finished in them. */
-export const WRITABLE = VERSIONS.filter((v) => ["niv84", "niv11", "nasb95"].includes(v.id));
 export const asVersion = (v: unknown): Version => VERSIONS.find((x) => x.id === v)?.id ?? "niv84";
 export const versionInfo = (v: Version) => VERSIONS.find((x) => x.id === v)!;
 const KEY = "qt-version";

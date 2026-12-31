@@ -54,23 +54,30 @@ export function stepChapter({ b, c }: { b: number; c: number }, d: 1 | -1): { b:
   return o ? { b: b + d, c: d > 0 ? 1 : o.length } : null;
 }
 
-const LAST_3JOHN = 64001014;
+const JOHN15 = 64001015, REV12_18 = 66012018;
 /** Verses other editions have that the NIV 1984 leaves out or counts differently. */
-const MORE: Record<string, Set<number>> = { niv11: new Set([LAST_3JOHN + 1]), nasb95: new Set([...OMITTED, LAST_3JOHN + 1]) };
-export const versesIn = (version = "niv84") => 31086 + (MORE[version]?.size ?? 0);
-/** Where a range really ends in this version (3 John has a fifteenth verse in some). */
-export const endIn = (e: number, version = "niv84") => (e === LAST_3JOHN && MORE[version]?.has(e + 1) ? e + 1 : e);
+const MORE: Record<string, Set<number>> = { niv11: new Set([JOHN15]), nasb95: new Set([...OMITTED, JOHN15]), nlt: new Set([JOHN15, REV12_18]), csb: new Set([JOHN15, REV12_18]), kjv: OMITTED };
+/** The NLT runs these census verses together with the one before each (Numbers 1:20–21, 2:3–4 and so on). */
+const JOINED = [21, 23, 25, 27, 29, 31, 33, 35, 37, 39, 41, 43].map((v) => 4001000 + v).concat([4, 6, 8, 11, 13, 15, 19, 21, 23, 26, 28, 30].map((v) => 4002000 + v));
+/** Verses the NIV 1984 has that others don't. The CSB ends 2 Corinthians at 13:13, with the same words. */
+const LESS: Record<string, Set<number>> = { nlt: new Set(JOINED), csb: new Set([47013014]) };
+export const versesIn = (version = "niv84") => 31086 + (MORE[version]?.size ?? 0) - (LESS[version]?.size ?? 0);
+/** Where a range really ends in this version: 3 John has a fifteenth verse in some, and Revelation 12 an eighteenth. */
+export const endIn = (e: number, version = "niv84") => { const { b, c, v } = splitId(e); return v === lastVerse(b, c) && MORE[version]?.has(e + 1) ? e + 1 : e; };
+/** A verse's number as this version prints it: "20–21" where two are one. */
+export const numberIn = (id: number, version = "niv84") => { const v = splitId(id).v; return version === "nlt" && LESS.nlt.has(id + 1) ? `${v}–${v + 1}` : String(v); };
 
 /** All verse ids in an inclusive range, from the bundled structure (numbers only). */
 export function verseIdsInRange(s: number, e: number, version = "niv84"): number[] {
-  const out: number[] = [], more = MORE[version];
+  const out: number[] = [], more = MORE[version], less = LESS[version];
   const a = splitId(s), z = splitId(e);
   for (let b = a.b; b <= z.b; b++) {
     const chs = CHAPTERS[b - 1];
     const c0 = b === a.b ? a.c : 1, c1 = b === z.b ? z.c : chs.length;
     for (let c = c0; c <= c1; c++) {
       const v0 = b === a.b && c === a.c ? a.v : 1, v1 = b === z.b && c === z.c ? z.v : chs[c - 1];
-      for (let v = v0; v <= v1; v++) { const id = vid(b, c, v); if (!OMITTED.has(id) || more?.has(id)) out.push(id); }
+      for (let v = v0; v <= v1; v++) { const id = vid(b, c, v); if ((!OMITTED.has(id) || more?.has(id)) && !less?.has(id)) out.push(id); }
+      if (v1 === chs[c - 1] && more?.has(vid(b, c, v1 + 1))) out.push(vid(b, c, v1 + 1));
     }
   }
   if (endIn(e, version) !== e) out.push(e + 1);

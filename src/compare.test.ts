@@ -74,4 +74,10 @@ describe("compare", () => {
     expect(compare("Do'", "Do not").firstError).toBe(2);
     expect(compare("Don' ", "Don't be afraid.").firstError).toBe(0);   // moved on without finishing it
   });
+  it("never asks for the KJV's marks of pronunciation", () => {
+    const src = "And A´bi-shai and Zeru-i´ah´s went.";
+    expect(compare("And Abi-shai and Zeru-iah´s went.", src).complete).toBe(true); // made-up words
+    expect(compare(src, src).complete).toBe(true);
+    expect(compare("And Abishag", src).firstError).toBe(4);
+  });
 });

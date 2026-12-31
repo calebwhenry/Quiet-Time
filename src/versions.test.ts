@@ -15,7 +15,7 @@ afterAll(() => { showLayout("niv84"); vi.unstubAllGlobals(); });
 beforeEach(() => { kv.clear(); invoke.mockReset(); invoke.mockImplementation(async (_: string, { body }: any) => ({ data: rec(body.book), error: null })); });
 
 describe("Bible versions", () => {
-  it("reads anything unknown as the NIV 1984", () => { expect([asVersion(null), asVersion("xyz"), asVersion("nasb95")]).toEqual(["niv84", "niv84", "nasb95"]); });
+  it("reads anything unknown as the NIV 1984", () => { expect([asVersion(null), asVersion("xyz"), asVersion("nasb95"), asVersion("kjv")]).toEqual(["niv84", "niv84", "nasb95", "kjv"]); });
   it("asks once, then opens from this device, with its own titles", async () => {
     await loadBook("niv11", 1); await loadBook("niv11", 1);
     expect(invoke).toHaveBeenCalledTimes(1);

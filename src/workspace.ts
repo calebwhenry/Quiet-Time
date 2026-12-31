@@ -1,5 +1,5 @@
 import { compare } from "./compare";
-import { verseIdsInRange, splitId, vid, lastVerse, stepChapter, BOOK_NAMES, formatId, type Ref } from "./books";
+import { verseIdsInRange, splitId, vid, lastVerse, stepChapter, BOOK_NAMES, formatId, numberIn, type Ref } from "./books";
 import { getTx, saveTx, pullTx, getVerses, versionOf, setProgress, resolveConflict, type Plan, type TxRec, type Verse } from "./store";
 import { h, esc, syncBadge, themeToggle, fmtDate, addDays, armDeadKeyGuard, stripDeadKey } from "./ui";
 import { notesPanel } from "./notes";
@@ -260,7 +260,7 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
       if (text == null) continue;
       const mine = ctlById.get(id);
       const el = h("span", { class: `ref-v${mine ? " mine" : ""}${mine?.row.dataset.status === "complete" ? " done" : ""}${active?.id === id ? " active" : ""}`, "data-id": String(id) },
-        h("sup", {}, String(splitId(id).v)), " ", h("span", { class: "vt" }), " ");
+        h("sup", {}, numberIn(id, version)), " ", h("span", { class: "vt" }), " ");
       para.append(...beforeVerse(id, !vs.length), el);
       vs.push({ id, text, el });
     }

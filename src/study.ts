@@ -2,7 +2,7 @@
 import "./study.css";
 import { h, fmtDate, stripDeadKey, ask } from "./ui";
 import { topbar } from "./home";
-import { BOOK_NAMES, CHAPTERS, vid, splitId, lastVerse, verseIdsInRange, parseRefs, findRefs, type Ref } from "./books";
+import { BOOK_NAMES, CHAPTERS, vid, splitId, lastVerse, numberIn, verseIdsInRange, parseRefs, findRefs, type Ref } from "./books";
 import { getVerses, allDocs, saveDoc, newDoc, type DocRec, type Plan } from "./store";
 import { loadNames } from "./people";
 import { asVersion, loadBook, readingVersion, setReadingVersion, versionInfo, VERSIONS } from "./versions";
@@ -286,7 +286,7 @@ async function biblePane(plan: Plan | null, onClose: (() => void) | null, onPlac
     for (const id of v0 === "niv84" ? ids : [...verses.keys()]) { const v = verses.get(id); if (v) verseText.set(id, v.text.replace(/--/g, "\u2014")); }
     if (ilOn) ilVerse = hl && splitId(hl.s).b === p.b && splitId(hl.s).c === p.c ? hl.s : vid(p.b, p.c, 1);
     text.replaceChildren(h("div", { class: `bb-flow${isPoetry(s) ? " poetry" : ""}` }, ...[...verseText.keys()].flatMap((id, i) =>
-      [...beforeVerse(id, i === 0), h("span", { class: "bb-v", "data-id": String(id) }, h("sup", {}, String(id % 1000)), h("span", { class: "vt" })), " "])));
+      [...beforeVerse(id, i === 0), h("span", { class: "bb-v", "data-id": String(id) }, h("sup", {}, numberIn(id, v0)), h("span", { class: "vt" })), " "])));
     for (const id of verseText.keys()) renderVerse(id);
     scroller.scrollTop = 0;
   };

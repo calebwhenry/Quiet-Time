@@ -35,10 +35,11 @@ export interface CompareResult {
   total: number;
 }
 
-const TOKEN_RE = /--|\.\.\.|\s+|[\p{L}\p{N}\p{M}]+(?:['‘’ʼ][\p{L}\p{N}\p{M}]+)*|[^\s]/gsu;
+const TOKEN_RE = /--|\.\.\.|\s+|[\p{L}\p{N}\p{M}]+(?:['‘’ʼ´][\p{L}\p{N}\p{M}]+)*´?|[^\s]/gsu;
 
 export function normalizeToken(t: string): string {
   return t
+    .replace(/´/g, "") // the KJV shows how names are said ("Zeru-i´ah"); nobody has to type that
     .replace(/[‘’‚‛ʼ′]/g, "'")
     .replace(/[“”„‟″]/g, '"')
     .replace(/^--$/, "—")
