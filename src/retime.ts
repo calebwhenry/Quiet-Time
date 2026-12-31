@@ -1,7 +1,8 @@
-// The challenge at any length and in any of its three orders, divided over however many days someone chooses.
+// The challenge at any length and in any of its orders, divided over however many days someone chooses.
 //   harmony        Old and New Testament side by side, each book paired with the part of the Old it speaks to
 //   canonical      Genesis to Revelation, as a printed Bible has them
 //   chronological  as it happened: books that tell of the same days are woven together, chapter by chapter
+//   gospels        Matthew, Mark, Luke and John, and nothing else
 // No chapter is ever divided between two days.
 import SEGMENTS from "./data/segments.json";
 import ORDERS from "./data/orders.json"; // made and checked by scripts/orders.py
@@ -10,15 +11,22 @@ import { BOOK_NAMES, vid, lastVerse, splitId } from "./books";
 import type { Passage } from "./store";
 
 export const MIN_DAYS = 60, MAX_DAYS = 1189; // a chapter a day at the slowest
-export const CHAPTERS_TOTAL = 1189;
-export const NIV_WORDS = Math.round((WORDS as number[][]).flat().reduce((a, b) => a + b, 0) * 0.92);
-export type Order = "harmony" | "canonical" | "chronological";
+export type Order = "harmony" | "canonical" | "chronological" | "gospels";
+const nivWords = (books: number[][]) => Math.round(books.flat().reduce((a, b) => a + b, 0) * 0.92);
+/** What a plan covers, and the fewest and most days it can be divided over. */
+export interface Scope { chapters: number; words: number; min: number; max: number }
+const WHOLE: Scope = { chapters: 1189, words: nivWords(WORDS as number[][]), min: MIN_DAYS, max: MAX_DAYS };
+const GOSPELS: Scope = { chapters: 89, words: nivWords((WORDS as number[][]).slice(39, 43)), min: 28, max: 89 };
+export const scopeOf = (order: Order): Scope => (order === "gospels" ? GOSPELS : WHOLE);
+/** Whether a book belongs to the plan. */
+export const covers = (order: Order, b: number) => order !== "gospels" || (b >= 40 && b <= 43);
 export const PLANS: { id: Order; name: string; about: string }[] = [
   { id: "canonical", name: "Canonical", about: "Genesis to Revelation, in the order your Bible has them." },
   { id: "chronological", name: "Chronological", about: "As it happened. Psalms sit beside David’s story, prophets beside their kings, and the four Gospels become one." },
   { id: "harmony", name: "Harmonized", about: "Old and New Testament together. Each New Testament book is read beside the part of the Old it speaks to, like Hebrews with Leviticus." },
+  { id: "gospels", name: "Just the Gospels", about: "Matthew, Mark, Luke and John: the life of Jesus, four times over, in one to three months." },
 ];
-export const orderOf = (p: { plan?: string | null } | null): Order => (p?.plan === "canonical" || p?.plan === "chronological" ? p.plan : "harmony");
+export const orderOf = (p: { plan?: string | null } | null): Order => (PLANS.find((x) => x.id === p?.plan)?.id ?? "harmony");
 /** A stretch of the plan: books of both Testaments paired (ot, nt), or a run of chapters in their own order (seq). */
 export interface Seg { ot: number[]; nt: number[]; days: number; rationale: string; title?: string; seq?: number[][] }
 export interface Season { title: string; with: string; note: string }
@@ -105,7 +113,8 @@ function passages(us: Unit[], day: number, sides: boolean): Passage[] {
 
 const memo = new Map<string, { days: Passage[][]; segments: Seg[] }>();
 export function divide(n: number, order: Order = "harmony"): { days: Passage[][]; segments: Seg[] } {
-  n = Math.round(Math.min(MAX_DAYS, Math.max(MIN_DAYS, n)));
+  const { min, max } = scopeOf(order);
+  n = Math.round(Math.min(max, Math.max(min, n)));
   const key = `${order}-${n}`, had = memo.get(key);
   if (had) return had;
   const { segs, units: SEG_UNITS } = lay(order), per = share(n, SEG_UNITS), days: Passage[][] = [];

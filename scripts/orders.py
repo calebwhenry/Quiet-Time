@@ -59,16 +59,20 @@ CA=[("The Law","The five books of Moses.","Gen;Ex;Lev;Num;Deut"),
 ("The Gospels and Acts","The life of Jesus and the first church.","Matt;Mark;Luke;John;Acts"),
 ("The letters of Paul","Romans to Philemon.","Rom;1Cor;2Cor;Gal;Eph;Phil;Col;1Th;2Th;1Tim;2Tim;Titus;Phlm"),
 ("The other letters and Revelation","Hebrews to Revelation.","Heb;Jas;1Pet;2Pet;1Jn;2Jn;3Jn;Jude;Rev")]
+GO=[("Matthew","Jesus the promised King, the son of David and of Abraham. Five great sermons, beginning on the mountain.","Matt"),
+("Mark","The shortest Gospel, and the quickest: what Jesus did, and the road to the cross.","Mark"),
+("Luke","An orderly account, from the promise of John’s birth to the road to Emmaus. Lost things are found here.","Luke"),
+("John","The Word became flesh. Written so that you may believe, and have life in his name.","John")]
 def build(L): return [dict(title=t,note=n,seq=seq(s)) for t,n,s in L]
-out=dict(canonical=build(CA),chronological=build(CH))
+out=dict(canonical=build(CA),chronological=build(CH),gospels=build(GO))
 ok=True
 for k,v in out.items():
     seen=[(b,c) for s in v for b,a,z in s['seq'] for c in range(a,z+1)]
-    want=[(b+1,c+1) for b,cs in enumerate(S) for c in range(len(cs))]
+    want=[(b+1,c+1) for b,cs in enumerate(S) for c in range(len(cs)) if k!='gospels' or 40<=b+1<=43]
     d=sorted({x for x in seen if seen.count(x)>1}); m=[x for x in want if x not in set(seen)]
     f=lambda L:', '.join(f'{ab[b-1]} {c}' for b,c in L)
     print(k,len(seen),'dup:',f(d),'| missing:',f(m)); ok=ok and not d and not m
-    if k=='canonical': assert seen==want
+    if k!='chronological': assert seen==want
 if ok:
     for p in ('src/data/orders.json','ios/QuietTime/QuietTime/Resources/PlanOrders.json'): json.dump(out,open(R+'/'+p,'w'),ensure_ascii=False,separators=(',',':'))
     print('written',[ (s['title'],sum(z-a+1 for _,a,z in s['seq'])) for s in out['chronological']])

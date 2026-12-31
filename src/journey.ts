@@ -1,7 +1,7 @@
 // Transcribe: every day of the challenge as circles. A circle opens into that day's writing, and the writing closes back into it.
 import { loadDays, type DayState, type Pace } from "./progress";
 import { pullAllTx, type Plan } from "./store";
-import { gathered, seasonOf } from "./retime";
+import { gathered, orderOf, seasonOf } from "./retime";
 import { h, addDays, fmtDate } from "./ui";
 import { isPhone } from "./mobile";
 import SEGMENTS from "./data/segments.json";
@@ -13,9 +13,9 @@ const ring = (share: number) => `<svg class="jd-ring" viewBox="0 0 48 48" aria-h
 const n = (k: number, one: string) => `${k} ${one}${k === 1 ? "" : "s"}`;
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-function headline(p: Pace, total: number, today: number): (Node | string)[] {
+function headline(p: Pace, gospels: boolean, today: number): (Node | string)[] {
   if (today < 1 && !p.written) return ["You begin in ", h("em", {}, n(1 - today, "day"))];
-  if (p.next === null) return ["You’ve written the ", h("em", {}, "whole Bible"), "!"];
+  if (p.next === null) return ["You’ve written the ", h("em", {}, gospels ? "four Gospels" : "whole Bible"), "!"];
   if (p.diff > 0) return ["You are ", h("em", {}, n(p.diff, "day")), " ahead!"];
   if (p.diff < 0) return ["You are ", h("em", {}, n(-p.diff, "day")), " behind"];
   return ["You are ", h("em", {}, "on schedule"), "!"];
@@ -64,8 +64,8 @@ export async function journeyPage(root: HTMLElement, plan: Plan, top: HTMLElemen
     const plus = pace.finish ? pace.finish - total : 0;
     let k = 0;
     side.replaceChildren(...[
-      h("p", { class: "eyebrow" }, today < 1 ? `Begins ${dateOf(1)}` : today > total ? "The year is complete" : `Day ${today} · ${dateOf(today)}`),
-      h("h1", { class: "j-head" }, ...headline(pace, total, today)),
+      h("p", { class: "eyebrow" }, today < 1 ? `Begins ${dateOf(1)}` : today > total ? "The last day has passed" : `Day ${today} · ${dateOf(today)}`),
+      h("h1", { class: "j-head" }, ...headline(pace, orderOf(plan) === "gospels", today)),
       h("p", { class: "j-proj" }, ...(pace.next === null ? ["Every day is written."]
         : pace.finish ? ["You are projected to finish on ", h("strong", {}, dateOf(pace.finish, { month: "long", day: "numeric", year: "numeric" })), "."]
         : ["Write your first day to see when you’re projected to finish."])),

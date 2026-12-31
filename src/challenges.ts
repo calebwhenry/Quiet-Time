@@ -63,14 +63,14 @@ export async function challengesPage(root: HTMLElement, topbar: HTMLElement, pla
   const paused = !!plan?.paused_on;
   const transcribe = plan
     ? card("transcribe", "Transcribe the Bible", paused ? `Resting since ${fmtDate(plan.paused_on!, DAY)}. When you resume, your dates move on by as long as you were away.`
-        : `Every verse, typed by your own hand. ${PLANS.find((p) => p.id === orderOf(plan))!.name} plan, ${fmtDate(plan.start_date, DAY)} to ${fmtDate(plan.end_date, DAY)}.`, paused ? "paused" : "active",
+        : `Every verse, typed by your own hand. ${PLANS.find((p) => p.id === orderOf(plan))!.name}${orderOf(plan) === "gospels" ? "" : " plan"}, ${fmtDate(plan.start_date, DAY)} to ${fmtDate(plan.end_date, DAY)}.`, paused ? "paused" : "active",
         h("div", { class: "cx-bar" }, bar), where,
         h("div", { class: "cx-go" }, ...(paused
           ? [h("button", { type: "button", class: "primary", onclick: () => { problem(""); resumeTranscribing(problem); } }, "Resume")]
           : [h("a", { class: "button primary", href: "#/write" }, "Open"), h("a", { class: "button", href: "#/challenge/transcribe" }, "Change my dates"),
             h("button", { type: "button", onclick: async () => { problem(""); try { await pauseChallenge(true); } catch { problem(OFFLINE); } } }, "Pause")]),
           h("button", { type: "button", class: "ghost", onclick: () => { problem(""); stopTranscribing(paused, problem); } }, "Stop")))
-    : card("transcribe", "Transcribe the Bible", "Write out all 66 books by your own hand, a few chapters a day, over as long as you choose.", "idle",
+    : card("transcribe", "Transcribe the Bible", "Write out all 66 books, or just the four Gospels, by your own hand, a few chapters a day, over as long as you choose.", "idle",
         h("div", { class: "cx-go" }, h("a", { class: "button primary", href: "#/challenge/transcribe" }, "Take this challenge")));
 
   // ---------- Memorize a chapter ----------

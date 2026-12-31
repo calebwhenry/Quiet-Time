@@ -558,9 +558,9 @@ export async function setProgress(p: Progress) {
   }, 3000);
 }
 
-export async function countComplete(): Promise<number | null> {
+export async function countComplete([from, to] = [0, 67_000_000]): Promise<number | null> {
   try {
-    const { count } = await sb.from("transcriptions").select("verse_id", { count: "exact", head: true }).eq("status", "complete");
+    const { count } = await sb.from("transcriptions").select("verse_id", { count: "exact", head: true }).eq("status", "complete").gte("verse_id", from).lte("verse_id", to);
     return count ?? null;
   } catch { return null; }
 }

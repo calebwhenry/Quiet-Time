@@ -1,6 +1,6 @@
 // The Transcribe challenge: writing out the whole Bible. First what it is, then how long to take: the sun is dragged across the
 // sky from a brisk three months to an unhurried three years, and the page shows what a week of it would be like.
-import { divide, gathered, orderOf, PLANS, CHAPTERS_TOTAL, NIV_WORDS, type Order } from "./retime";
+import { divide, gathered, orderOf, PLANS, scopeOf, type Order } from "./retime";
 import { countComplete, lengthOf, saveChallenge, loadPlan, versionOf, type Challenge } from "./store";
 import { splitId } from "./books";
 import { h, addDays, fmtDate } from "./ui";
@@ -8,24 +8,29 @@ import { isPhone } from "./mobile";
 import { VERSIONS, loadBook, versionInfo, readingVersion } from "./versions";
 import "./challenge.css";
 
-const MIN = 90, MAX = 1096, WPM = 35;
-const STOPS: [number, string][] = [[91, "3 months"], [183, "6 months"], [365, "1 year"], [548, "1½ years"], [731, "2 years"], [1096, "3 years"]];
+const WPM = 35;
+/** The lengths the sky offers from end to end, the ones with a name, where the sun first rises to, and the latest date that can be typed in. */
+interface Pace { MIN: number; MAX: number; STOPS: [number, string][]; usual: number; most: number }
+const BIBLE: Pace = { MIN: 90, MAX: 1096, STOPS: [[91, "3 months"], [183, "6 months"], [365, "1 year"], [548, "1½ years"], [731, "2 years"], [1096, "3 years"]], usual: 365, most: 1189 };
+const GOSPELS: Pace = { MIN: 28, MAX: 89, STOPS: [[30, "1 month"], [42, "6 weeks"], [61, "2 months"], [89, "3 months"]], usual: 61, most: 89 };
+export const paceOf = (order: Order) => (order === "gospels" ? GOSPELS : BIBLE);
 const clamp = (n: number, a: number, b: number) => Math.min(b, Math.max(a, n));
 // Even steps along the sky are even ratios of time, so six months and three years both have room.
-const toT = (n: number) => Math.log(clamp(n, MIN, MAX) / MIN) / Math.log(MAX / MIN);
-const toN = (t: number) => Math.round(MIN * (MAX / MIN) ** clamp(t, 0, 1));
+const place = (n: number, { MIN, MAX }: Pace) => Math.log(clamp(n, MIN, MAX) / MIN) / Math.log(MAX / MIN);
+const length = (t: number, { MIN, MAX }: Pace) => Math.round(MIN * (MAX / MIN) ** clamp(t, 0, 1));
 const localISO = (d = new Date()) => d.toLocaleDateString("en-CA");
 const LONG = { month: "long", day: "numeric", year: "numeric" } as const;
 
-/** "1 year", "about 14 months", "10 weeks". */
-export function spell(n: number): string {
-  const near = STOPS.find(([d]) => Math.abs(d - n) <= 2);
+/** "1 year", "about 14 months", "about 5 weeks". */
+export function spell(n: number, order: Order = "canonical"): string {
+  const near = paceOf(order).STOPS.find(([d]) => Math.abs(d - n) <= 2);
   if (near) return near[1];
+  if (order === "gospels") return `about ${Math.round(n / 7)} weeks`;
   const months = Math.round(n / 30.44);
   return `about ${months} months`;
 }
-export function perDay(n: number): string { const c = CHAPTERS_TOTAL / n; return c >= 10 ? String(Math.round(c)) : c.toFixed(1).replace(/\.0$/, ""); }
-export function minutesPerDay(n: number): number { const m = NIV_WORDS / n / WPM; return m < 60 ? Math.round(m / 5) * 5 : Math.round(m / 10) * 10; }
+export function perDay(n: number, order: Order = "canonical"): string { const c = scopeOf(order).chapters / n; return c >= 10 ? String(Math.round(c)) : c.toFixed(1).replace(/\.0$/, ""); }
+export function minutesPerDay(n: number, order: Order = "canonical"): number { const m = scopeOf(order).words / n / WPM; return m < 60 ? Math.round(m / 5) * 5 : Math.round(m / 10) * 10; }
 const spellMin = (m: number) => (m < 60 ? `${m} minutes` : `${Math.floor(m / 60)} hour${m >= 120 ? "s" : ""}${m % 60 ? ` ${m % 60} minutes` : ""}`);
 
 // ---------- the sky ----------
@@ -73,13 +78,15 @@ export async function challengePage(root: HTMLElement, topbar: HTMLElement, curr
         h("dl", { class: "ch-facts" }, fact("66", "books"), fact("1,189", "chapters"), fact("31,086", "verses")),
         h("ol", { class: "ch-points" },
           point("You choose the pace.", "Three months or three years. Every day’s reading is laid out for you."),
-          point("Three ways through.", "Straight from Genesis to Revelation, in the order it happened, or Old and New Testament side by side."),
+          point("Four ways through.", "Straight from Genesis to Revelation, in the order it happened, Old and New Testament side by side, or just the four Gospels."),
           point("Every word is checked.", "A slip is marked as you type, so what you finish is a faithful copy."),
           point("It’s not a race.", "Miss a day and nothing is lost. Change your dates, or pause whenever life asks you to."))));
   }
 
   function setup() {
-    let start = current?.start_date ?? localISO(), n = current ? clamp(lengthOf(current), MIN, 1189) : 365;
+    let start = current?.start_date ?? localISO(), order: Order = current ? orderOf(current) : "canonical", P = paceOf(order);
+    let n = current ? clamp(lengthOf(current), P.MIN, P.most) : P.usual;
+    const toT = (d: number) => place(d, P), toN = (t: number) => length(t, P);
     page.className = "ch ch-set";
     page.style.minHeight = "";
     const dur = h("span", { class: "sun-label" });
@@ -89,13 +96,21 @@ export async function challengePage(root: HTMLElement, topbar: HTMLElement, curr
       <defs><radialGradient id="glow"><stop offset="0" stop-color="var(--sun)" stop-opacity=".85"/><stop offset=".35" stop-color="var(--sun)" stop-opacity=".28"/><stop offset="1" stop-color="var(--sun)" stop-opacity="0"/></radialGradient></defs>
       <g class="stars" fill="#fff">${STARS}</g>
       <path class="arc" d="M${W / 2 - RX} ${HY}A${RX} ${RY} 0 0 1 ${W / 2 + RX} ${HY}" fill="none"/><path class="arc done" pathLength="100" d="M${W / 2 - RX} ${HY}A${RX} ${RY} 0 0 1 ${W / 2 + RX} ${HY}" fill="none"/>
-      <g class="ticks">${STOPS.map(([d]) => { const p = onArc(toT(d)); return `<circle cx="${p.x}" cy="${p.y}" r="4.5"/>`; }).join("")}</g>
+      <g class="ticks"></g>
       <g class="sun"><circle r="120" fill="url(#glow)"/><circle class="focus" r="37"/><circle class="disc" r="25"/></g></svg>`;
     const svg = art.querySelector("svg")!, sun = art.querySelector<SVGGElement>(".sun")!, done = art.querySelector<SVGPathElement>(".arc.done")!;
-    const stops = STOPS.map(([d, l]) => { const p = onArc(toT(d)); // labels sit just inside the arc
+    let stops: HTMLElement[] = [];
+    // The names along the arc, which differ with what's being written.
+    function mark() {
+      stops.forEach((s) => s.remove());
+      svg.querySelector(".ticks")!.innerHTML = P.STOPS.map(([d]) => { const p = onArc(toT(d)); return `<circle cx="${p.x}" cy="${p.y}" r="4.5"/>`; }).join("");
+      stops = P.STOPS.map(([d, l]) => { const p = onArc(toT(d)); // labels sit just inside the arc
       const dx = (W / 2 - p.x) / RX, dy = (HY - p.y) / RY;
       return h("button", { type: "button", class: "stop", style: `left:${((p.x + dx * 62) / W) * 100}%;top:${((p.y + (dy < .3 ? -20 : 34 * dy + 4)) / H) * 100}%`, onclick: () => glide(d) }, l); });
-    art.append(...stops, dur, range);
+      dur.before(...stops);
+    }
+    art.append(dur, range);
+    mark();
 
     const big = h("span", { class: "ch-num" }), unit = h("span", { class: "ch-unit" }), time = h("p", { class: "ch-time" });
     const from = h("input", { type: "date", required: true, "aria-label": "Start date" }) as HTMLInputElement;
@@ -106,13 +121,12 @@ export async function challengePage(root: HTMLElement, topbar: HTMLElement, curr
 
     // The translation is chosen with the dates, then stays the same until the last verse.
     let version = current ? versionOf(current) : readingVersion();
-    let order: Order = current ? orderOf(current) : "canonical";
     const already = h("p", { class: "ch-already", hidden: true });
     const picks = current
-      ? h("p", { class: "ch-same" }, `You’re writing the ${versionInfo(version).short} on the ${PLANS.find((p) => p.id === order)!.name.toLowerCase()} plan. Both stay the same until you finish.`)
+      ? h("p", { class: "ch-same" }, `You’re writing ${order === "gospels" ? `the Gospels in the ${versionInfo(version).short}` : `the ${versionInfo(version).short} on the ${PLANS.find((p) => p.id === order)!.name.toLowerCase()} plan`}. Both stay the same until you finish.`)
       : h("div", {}, h("fieldset", { class: "ch-versions" }, h("legend", {}, "Your plan"),
-          h("div", { class: "ch-picks" }, ...PLANS.map((p) => h("label", { class: "ch-pick" },
-            h("input", { type: "radio", name: "plan", value: p.id, checked: p.id === order, onchange: () => { order = p.id; drawn = 0; paint(); } }),
+          h("div", { class: "ch-picks four" }, ...PLANS.map((p) => h("label", { class: "ch-pick" },
+            h("input", { type: "radio", name: "plan", value: p.id, checked: p.id === order, onchange: () => pick(p.id) }),
             h("strong", {}, p.name), h("span", {}, p.about))))),
         h("fieldset", { class: "ch-versions" }, h("legend", {}, "Your translation"),
           h("div", { class: "ch-picks" }, ...VERSIONS.map((v) => h("label", { class: "ch-pick" },
@@ -123,7 +137,7 @@ export async function challengePage(root: HTMLElement, topbar: HTMLElement, curr
 
     page.replaceChildren(
       h("header", { class: "ch-top" }, h("h1", {}, current ? "Change your dates" : "How long will you take?"),
-        h("p", {}, current ? "Everything you’ve written stays. The whole Bible is divided again over the new dates." : "Drag the sun, or pick the dates yourself.")),
+        h("p", {}, current ? `Everything you’ve written stays. ${order === "gospels" ? "The Gospels are" : "The whole Bible is"} divided again over the new dates.` : "Drag the sun, or pick the dates yourself.")),
       art,
       h("div", { class: "ch-land" },
         h("div", { class: "ch-read" },
@@ -143,17 +157,25 @@ export async function challengePage(root: HTMLElement, topbar: HTMLElement, curr
       dur.style.left = `${(p.x / W) * 100}%`; dur.style.top = `${(p.y / H) * 100}%`;
     }
     let drawn = 0;
+    /** Another plan. Between the whole Bible and the Gospels the lengths change too, so the sun goes to that one's usual pace. */
+    function pick(next: Order) {
+      order = next; drawn = 0; m.textContent = "";
+      if (paceOf(next) === P) return paint();
+      cancelAnimationFrame(anim);
+      const t = toT(n), to = paceOf(next).usual;
+      P = paceOf(next); n = toN(t); mark(); paint(); glide(to);
+    }
     function paint(t = toT(n)) {
       paintSky(t);
       range.value = String(Math.round(toT(n) * 1000));
-      range.setAttribute("aria-valuetext", `${spell(n)}, ${perDay(n)} chapters a day`);
-      dur.textContent = spell(n);
-      stops.forEach((s, i) => { s.setAttribute("aria-pressed", String(Math.abs(STOPS[i][0] - n) <= 2)); s.classList.toggle("near", Math.abs(toT(STOPS[i][0]) - t) < .075); });
-      big.textContent = perDay(n); unit.textContent = n > 1150 ? " chapter a day" : " chapters a day";
-      time.textContent = `About ${spellMin(minutesPerDay(n))} of typing at an easy pace`;
+      range.setAttribute("aria-valuetext", `${spell(n, order)}, ${perDay(n, order)} chapters a day`);
+      dur.textContent = spell(n, order);
+      stops.forEach((s, i) => { s.setAttribute("aria-pressed", String(Math.abs(P.STOPS[i][0] - n) <= 2)); s.classList.toggle("near", Math.abs(toT(P.STOPS[i][0]) - t) < .075); });
+      big.textContent = perDay(n, order); unit.textContent = perDay(n, order) === "1" ? " chapter a day" : " chapters a day";
+      time.textContent = `About ${spellMin(minutesPerDay(n, order))} of typing at an easy pace`;
       if (document.activeElement !== from) from.value = start;
       if (document.activeElement !== to) to.value = addDays(start, n - 1);
-      to.min = addDays(start, MIN - 1); to.max = addDays(start, 1188);
+      to.min = addDays(start, P.MIN - 1); to.max = addDays(start, P.most - 1);
       go.textContent = current ? "Save my new dates" : start === localISO() ? "Begin today" : `Begin ${fmtDate(start, { weekday: "long", month: "long", day: "numeric" })}`;
       if (drawn === n && week.dataset.s === start) return;
       drawn = n; week.dataset.s = start;
@@ -164,6 +186,10 @@ export async function challengePage(root: HTMLElement, topbar: HTMLElement, curr
           h("strong", {}, fmtDate(addDays(start, i), { weekday: "short" })), ...gathered(ps).map((p) => h("span", {}, p.label)));
       }));
       const when = (b: number) => fmtDate(addDays(start, days.findIndex((ps) => ps.some((p) => splitId(p.start_id).b >= b && (b > 39 || splitId(p.start_id).b === b)))), { month: "long", ...(n > 330 ? { year: "numeric" } : { day: "numeric" }) });
+      if (order === "gospels") {
+        road.replaceChildren("You’d open Luke on ", h("b", {}, when(42)), ", John on ", h("b", {}, when(43)), ", and write the last verse on ", h("b", {}, fmtDate(addDays(start, n - 1), LONG)), ".");
+        return;
+      }
       const on = n > 330 ? "in " : "on ", woven = order === "chronological";
       road.replaceChildren(`${woven ? "You’d meet Samuel and David" : "You’d open the Psalms"} ${on}`, h("b", {}, when(woven ? 9 : 19)), woven ? ", the Gospels " : ", Isaiah ", on, h("b", {}, when(woven ? 40 : 23)), ", and write the last verse on ", h("b", {}, fmtDate(addDays(start, n - 1), LONG)), ".");
     }
@@ -185,7 +211,7 @@ export async function challengePage(root: HTMLElement, topbar: HTMLElement, curr
     art.addEventListener("pointerdown", (e) => {
       if ((e.target as HTMLElement).closest(".stop") || e.button) return;
       cancelAnimationFrame(anim); art.setPointerCapture(e.pointerId); art.classList.add("held");
-      const move = (ev: PointerEvent) => { let t = clamp(at(ev), 0, 1); const s = STOPS.find(([d]) => Math.abs(toT(d) - t) < .012); n = s ? s[0] : toN(t); if (s) t = toT(s[0]); soon(t); };
+      const move = (ev: PointerEvent) => { let t = clamp(at(ev), 0, 1); const s = P.STOPS.find(([d]) => Math.abs(toT(d) - t) < .012); n = s ? s[0] : toN(t); if (s) t = toT(s[0]); soon(t); };
       const up = () => { art.removeEventListener("pointermove", move); art.classList.remove("held"); range.focus({ preventScroll: true }); };
       move(e); art.addEventListener("pointermove", move);
       art.addEventListener("pointerup", up, { once: true }); art.addEventListener("pointercancel", up, { once: true });
@@ -193,13 +219,13 @@ export async function challengePage(root: HTMLElement, topbar: HTMLElement, curr
     range.addEventListener("input", () => { cancelAnimationFrame(anim); n = toN(Number(range.value) / 1000); paint(); });
     range.addEventListener("keydown", (e) => { // arrow keys: a week at a time
       const d = ({ ArrowRight: 7, ArrowUp: 7, ArrowLeft: -7, ArrowDown: -7, PageUp: 30, PageDown: -30 } as Record<string, number>)[e.key];
-      if (d) { e.preventDefault(); n = clamp(n + d, MIN, MAX); paint(); }
+      if (d) { e.preventDefault(); n = clamp(n + d, P.MIN, P.MAX); paint(); }
     });
     const real = (v: string) => /^2\d{3}-\d\d-\d\d$/.test(v);
     from.addEventListener("input", () => { if (real(from.value) && (!from.min || from.value >= from.min)) { start = from.value; paint(); } });
-    to.addEventListener("input", () => { if (!real(to.value)) return; const k = lengthOf({ start_date: start, end_date: to.value }); if (k >= MIN && k <= 1189) { m.textContent = ""; n = k; paint(); } });
+    to.addEventListener("input", () => { if (!real(to.value)) return; const k = lengthOf({ start_date: start, end_date: to.value }); if (k >= P.MIN && k <= P.most) { m.textContent = ""; n = k; paint(); } });
     to.addEventListener("blur", () => { const k = real(to.value) ? lengthOf({ start_date: start, end_date: to.value }) : 0;
-      if (k && (k < MIN || k > 1189)) m.textContent = k < MIN ? "That’s under three months. Give yourself a little longer." : "That’s less than a chapter a day. Choose a closer date."; else m.textContent = ""; paint(); });
+      if (k && (k < P.MIN || k > P.most)) m.textContent = k < P.MIN ? `That’s under ${order === "gospels" ? "four weeks" : "three months"}. Give yourself a little longer.` : "That’s less than a chapter a day. Choose a closer date."; else m.textContent = ""; paint(); });
     from.addEventListener("blur", () => paint());
 
     go.addEventListener("click", async () => {

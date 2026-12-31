@@ -1,7 +1,7 @@
 import { greeting } from "./greeting";
 import { allDocs, countComplete, dayOfVerse, getProgress, getTx, hasChallenge, loadProfile, sourceInfo, todayDay, versionOf, type Plan } from "./store";
 import { versionInfo } from "./versions";
-import { versesIn, verseIdsInRange, BOOK_NAMES, splitId } from "./books";
+import { versesIn, verseIdsInRange, vid, BOOK_NAMES, splitId } from "./books";
 import { gathered, orderOf, seasonOf } from "./retime";
 import { h, syncBadge, themeToggle, fmtDate, addDays } from "./ui";
 import { dawnStage, wordmark } from "./hero";
@@ -128,11 +128,13 @@ export async function dashboard(root: HTMLElement, plan: Plan | null) {
   const welcome = greeting(me?.birthday);
   const stage = plan ? await planStage(plan, first, welcome) : openStage(first, welcome);
 
-  const all = versesIn(versionOf(plan));
-  const overall = h("section", { class: "tile" }, h("p", { class: "eyebrow" }, "The whole Bible"), h("p", { class: "big-num" }, "·"));
-  countComplete().then((n) => {
+  // For someone writing only the Gospels, what counts is the Gospels.
+  const gospels = plan && orderOf(plan) === "gospels", scope = gospels ? "The four Gospels" : "The whole Bible";
+  const all = gospels ? verseIdsInRange(vid(40, 1, 1), vid(43, 21, 25), versionOf(plan)).length : versesIn(versionOf(plan));
+  const overall = h("section", { class: "tile" }, h("p", { class: "eyebrow" }, scope), h("p", { class: "big-num" }, "·"));
+  countComplete(gospels ? [vid(40, 1, 1), vid(43, 21, 25)] : undefined).then((n) => {
     const v = n ?? 0;
-    overall.replaceChildren(h("p", { class: "eyebrow" }, "The whole Bible"),
+    overall.replaceChildren(h("p", { class: "eyebrow" }, scope),
       h("p", { class: "big-num" }, `${((100 * v) / all).toFixed(v ? 1 : 0)}`, h("small", {}, "%")),
       h("div", { class: "hair dark" }, h("span", { style: `width:${(100 * v) / all}%` })),
       h("p", { class: "muted small" }, n == null ? "Offline right now" : `${v.toLocaleString()} of ${all.toLocaleString()} verses written and checked`));
