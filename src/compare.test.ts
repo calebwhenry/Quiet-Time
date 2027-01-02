@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { compare, tokenize } from "./compare";
+import { compare, dashEdits, tokenize } from "./compare";
 
 const SRC = "In the beginning God created the heavens and the earth.";
 
@@ -46,8 +46,43 @@ describe("compare", () => {
     expect(compare("\"I'm here\"--he said... pages 1-2", src).complete).toBe(true);
     expect(compare(src, src).complete).toBe(true);
   });
-  it("hyphen is not an em dash", () => {
-    expect(compare("a-b", "a—b").complete).toBe(false);
+  describe("dashes", () => {
+    /** Types a text one key at a time, as the writing column does it. `moments` are what it looks like after each key. */
+    const type = (keys: string, source: string) => {
+      let text = ""; const moments: string[] = [];
+      const put = (caret: number | null) => { for (const [a, b] of dashEdits(text, source, caret).reverse()) text = text.slice(0, a) + "—" + text.slice(b); };
+      for (const k of keys) { text += k; put(text.length); moments.push(text); expect(compare(text, source).errors, text).toEqual([]); }
+      put(null);
+      return { text, moments };
+    };
+    // Some texts write the dash as two hyphens with a space after.
+    for (const source of ["a crop—thirty, sixty—or more", "a crop-- thirty, sixty-- or more", "a crop -- thirty, sixty -- or more"]) {
+      const gap = source.includes("-- ") ? " " : "", before = source.includes(" --") ? " " : "";
+      for (const dash of ["-", "--", "—"])
+        it(`"${dash}" works in "${source}"`, () => {
+          const r = type(`a crop${before}${dash}${gap}thirty, sixty${before}${dash}${gap}or more`, source);
+          expect(r.text).toBe(`a crop${before}—${gap}thirty, sixty${before}—${gap}or more`);
+          expect(compare(r.text, source).complete).toBe(true);
+        });
+    }
+    it("waits for a second hyphen before changing the first", () => {
+      expect(type("crop--t", "crop—thirty").moments.slice(4)).toEqual(["crop-", "crop—", "crop—t"]);
+      expect(type("crop-t", "crop—thirty").moments.slice(4)).toEqual(["crop-", "crop—t"]);
+    });
+    it("leaves real hyphens alone", () => {
+      expect(type("a demon-possessed man—he", "a demon-possessed man—he").text).toBe("a demon-possessed man—he");
+      expect(type("a demon-possessed man-he", "a demon-possessed man—he").text).toBe("a demon-possessed man—he");
+      expect(compare("a demon—possessed", "a demon-possessed man").errors).toEqual([[7, 8]]);
+    });
+    it("doesn't finish a verse on the first of two hyphens", () => {
+      expect(compare("the land-", "the land—").complete).toBe(false);
+      expect(compare("the land-", "the land—").firstError).toBe(-1);
+      expect(compare("the land—", "the land—").complete).toBe(true);
+      expect(type("the land-", "the land--").text).toBe("the land—"); // moved on
+    });
+    it("says how to type one that's missing", () => {
+      expect(compare("a crop thirty", "a crop-- thirty").hint).toBe("Missing “—” (type two hyphens)");
+    });
   });
   it("editing an earlier word updates errors", () => {
     expect(compare("In the beginnin God", SRC).errors).toEqual([[7, 15]]);

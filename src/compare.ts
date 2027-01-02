@@ -9,6 +9,9 @@
  *  - Typographic equivalences: curly single quotes/apostrophes = ', curly double
  *    quotes = ", em dash — may be typed as "--", en dash – may be typed as "-",
  *    ellipsis … may be typed as "...".
+ *  - A dash may also be typed as a single hyphen, since many people don't know how to make one. It's never an
+ *    error, and dashEdits() says when to turn it into the dash. Right after it's typed a second hyphen may still be
+ *    coming, so a verse that ends with it isn't complete yet.
  *  - Nothing else is equated: a changed word or punctuation mark is an error.
  *  - The source text itself is never modified; normalization only affects comparison.
  */
@@ -58,6 +61,13 @@ export function tokenize(s: string): Token[] {
   return out;
 }
 
+const DASH = "\u2014";
+/** The same, or a hyphen standing in for a dash. */
+const fits = (typed: Token, source: Token) => typed.norm === source.norm || (typed.norm === "-" && source.norm === DASH);
+/** The source as it's shown: some texts write a dash as two hyphens. */
+const shown = (raw: string) => (raw === "--" ? DASH : raw);
+const tip = (shown: string) => (shown === DASH ? " (type two hyphens)" : "");
+
 type Op = { k: "eq"; t: number; s: number } | { k: "add"; t: number } | { k: "del"; s: number };
 
 function align(a: Token[], b: Token[]): Op[] {
@@ -67,11 +77,11 @@ function align(a: Token[], b: Token[]): Op[] {
   const L = new Uint16Array((n + 1) * w);
   for (let i = n - 1; i >= 0; i--)
     for (let j = m - 1; j >= 0; j--)
-      L[i * w + j] = a[i].norm === b[j].norm ? L[(i + 1) * w + j + 1] + 1 : Math.max(L[(i + 1) * w + j], L[i * w + j + 1]);
+      L[i * w + j] = fits(a[i], b[j]) ? L[(i + 1) * w + j + 1] + 1 : Math.max(L[(i + 1) * w + j], L[i * w + j + 1]);
   const ops: Op[] = [];
   let i = 0, j = 0;
   while (i < n || j < m) {
-    if (i < n && j < m && a[i].norm === b[j].norm) { ops.push({ k: "eq", t: i++, s: j++ }); }
+    if (i < n && j < m && fits(a[i], b[j])) { ops.push({ k: "eq", t: i++, s: j++ }); }
     // Prefer pairing a wrong word with the word it replaced, so later matches stay local.
     else if (i < n && j < m && L[(i + 1) * w + j + 1] === L[i * w + j]) { ops.push({ k: "del", s: j++ }); ops.push({ k: "add", t: i++ }); }
     else if (j < m && (i >= n || L[i * w + j + 1] >= L[(i + 1) * w + j])) { ops.push({ k: "del", s: j++ }); }
@@ -124,26 +134,41 @@ export function compare(typed: string, source: string): CompareResult {
       const tok = t[op.t];
       res.errors.push([tok.start, tok.end]);
       const exp = nearestSource(body, k, s);
-      note(tok.start, exp ? `\u201C${tok.raw}\u201D should be \u201C${exp.raw}\u201D` : `Extra \u201C${tok.raw}\u201D`);
+      note(tok.start, exp ? `\u201C${tok.raw}\u201D should be \u201C${shown(exp.raw)}\u201D${tip(shown(exp.raw))}` : `Extra \u201C${tok.raw}\u201D`);
     } else {
       const run: string[] = [];
       let q = k;
       for (; q < body.length && body[q].k === "del"; q++) run.push(s[(body[q] as { s: number }).s].raw);
+      const missed = joinTokens(run.map(shown));
       const nb = body[q] as { k: string; t: number } | undefined;
       const pos = nb && nb.k !== "del" ? t[nb.t].start : typed.length;
       if (nb && nb.k === "add") {
         // A replacement: the add branch will flag the wrong word; hint with the expected text.
-        note(t[nb.t].start, `\u201C${t[nb.t].raw}\u201D should be \u201C${joinTokens(run)}\u201D`);
+        note(t[nb.t].start, `\u201C${t[nb.t].raw}\u201D should be \u201C${missed}\u201D${tip(missed)}`);
       } else {
         res.missing.push(pos);
-        note(pos, `Missing \u201C${joinTokens(run)}\u201D`);
+        note(pos, `Missing \u201C${missed}\u201D${tip(missed)}`);
       }
       k = q - 1;
     }
   }
   res.firstError = firstErr;
-  res.complete = t.length === s.length && t.every((x, i) => x.norm === s[i].norm);
+  res.complete = t.length === s.length && t.every((x, i) => fits(x, s[i])) && !(last.norm === "-" && s[s.length - 1].norm === DASH && last.end === typed.length);
   return res;
+}
+
+/**
+ * The stretches of the typed text to turn into a dash: every double hyphen, and every single one where the source has a
+ * dash. A hyphen just before the caret waits, in case it's the first of two; pass null once the writer has moved on.
+ */
+export function dashEdits(typed: string, source: string, caret: number | null): [number, number][] {
+  if (!/[-\u2013]/.test(typed)) return [];
+  const t = tokenize(typed), out: [number, number][] = [];
+  for (const x of t) if (x.raw === "--") out.push([x.start, x.end]);
+  const s = tokenize(source);
+  if (s.some((x) => x.norm === DASH)) for (const op of align(t, s))
+    if (op.k === "eq" && t[op.t].norm === "-" && s[op.s].norm === DASH && t[op.t].end !== caret) out.push([t[op.t].start, t[op.t].end]);
+  return out.sort((a, b) => a[0] - b[0]);
 }
 
 function nearestSource(body: Op[], k: number, s: Token[]): Token | undefined {

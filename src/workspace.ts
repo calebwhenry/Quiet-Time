@@ -1,4 +1,4 @@
-import { compare } from "./compare";
+import { compare, dashEdits } from "./compare";
 import { verseIdsInRange, splitId, vid, lastVerse, stepChapter, BOOK_NAMES, formatId, numberIn, type Ref } from "./books";
 import { getTx, saveTx, pullTx, getVerses, versionOf, setProgress, resolveConflict, type Plan, type TxRec, type Verse } from "./store";
 import { h, esc, syncBadge, themeToggle, fmtDate, addDays, armDeadKeyGuard, stripDeadKey } from "./ui";
@@ -25,6 +25,8 @@ interface VerseCtl {
   hint: HTMLElement;
   row: HTMLElement;
   composing: boolean;
+  /** Dashes are being put in, which the page shouldn't take for typing. */
+  dashing?: boolean;
   firstError: number;
 }
 
@@ -471,6 +473,7 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
   function wire(c: VerseCtl) {
     const { ta } = c;
     ta.addEventListener("beforeinput", (e) => {
+      if (c.dashing) return;
       // Never let the browser insert or replace Scripture for the user.
       if (["insertFromPaste", "insertFromDrop", "insertReplacementText", "insertFromYank", "insertTranspose"].includes(e.inputType)) e.preventDefault();
       // A space typed at the very start of a verse (the habit of spacing between sentences) is dropped,
@@ -481,9 +484,33 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
     ta.addEventListener("drop", (e) => e.preventDefault());
     ta.addEventListener("compositionstart", () => (c.composing = true));
     ta.addEventListener("compositionend", () => { c.composing = false; onInput(c); });
-    ta.addEventListener("input", (e) => { stripDeadKey(ta, e); if (!c.composing) onInput(c); else autosize(ta); });
+    ta.addEventListener("input", (e) => { if (c.dashing) return; stripDeadKey(ta, e); if (!c.composing) onInput(c); else autosize(ta); });
     ta.addEventListener("focus", () => setActive(c));
+    ta.addEventListener("blur", () => {
+      if (c.composing || !putDashes(c, true)) return;
+      autosize(ta); evaluate(c, true); updateProgress();
+    });
     ta.addEventListener("keydown", (e) => onKey(c, e));
+  }
+
+  /** Turns "--", and a hyphen where a dash belongs, into a dash. True if anything changed. */
+  function putDashes(c: VerseCtl, leaving = false): boolean {
+    const { ta } = c, a = ta.selectionStart, b = ta.selectionEnd;
+    const edits = dashEdits(ta.value, c.source?.text ?? "", leaving || a !== b ? null : a);
+    if (!edits.length) return false;
+    const moved = (at: number) => at - edits.reduce((n, [s, e]) => n + (e <= at ? e - s - 1 : 0), 0);
+    c.dashing = true;
+    for (const [s, e] of [...edits].reverse()) {
+      // Put in the way typing is, so that undo still works. A field that's no longer in use can only be set.
+      if (!leaving && document.activeElement === ta) {
+        ta.setSelectionRange(s, e);
+        if (document.execCommand("insertText", false, "\u2014")) continue;
+      }
+      ta.setRangeText("\u2014", s, e, "preserve");
+    }
+    if (!leaving) ta.setSelectionRange(moved(a), moved(b));
+    c.dashing = false;
+    return true;
   }
 
   function onInput(c: VerseCtl) {
@@ -495,6 +522,7 @@ export async function renderWorkspace(root: HTMLElement, plan: Plan, day: number
       c.ta.value = c.ta.value.slice(lead);
       c.ta.setSelectionRange(pos, end);
     }
+    putDashes(c);
     autosize(c.ta);
     const justCompleted = evaluate(c, true);
     updateProgress();

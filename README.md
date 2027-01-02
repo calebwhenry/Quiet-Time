@@ -26,7 +26,7 @@ with live accuracy checking, passage-linked notes and a notebook for your own le
 
 ### Comparison policy
 Words and punctuation are compared token by token; case and punctuation matter. Spacing and line breaks are not graded
-(beyond separating words). Equivalences: curly quotes = straight quotes, `--` = em dash, `-` = en dash, `...` = ellipsis.
+(beyond separating words). Equivalences: curly quotes = straight quotes, `--` = em dash, `-` = en dash, `...` = ellipsis. A dash can be typed as `--`, which becomes one at once, or as a single hyphen, which becomes one when the writer moves on (`dashEdits`).
 Verse numbers and headings are display-only and not typed. Paste, drag-drop and browser autocorrect replacements are blocked in
 the transcription area (iPad's on-screen QuickType bar can't be fully disabled from a web page: turn off
 Settings → General → Keyboard → Auto-Correction / Predictive if it interferes).
